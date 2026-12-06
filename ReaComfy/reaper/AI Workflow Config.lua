@@ -30,6 +30,7 @@ local config = {
     yue2_reference_track = "",
     arrangement_folder_name = "Arrangement",
     yue2_midi_scope = "selected",
+    yue2_midi_track = "Melody",
     video_track_name = "",
     cutscene_track_name = "",
     keep_open = false,
