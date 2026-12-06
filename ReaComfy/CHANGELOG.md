@@ -2,6 +2,19 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.5] - 2026-12-06
+
+### Added
+
+- YuE2 / Music tab: "Import audio result" button, so the generated song can be imported without switching tabs.
+- MIDI range "Track by name" with a track name field (default `Melody`): sends the melody track without selecting items.
+- "Style text from" for the Arrangement folder: item notes (default), item/take name, or track name only, so REAPER's automatic take names never end up in the style.
+
+### Changed
+
+- Timed chords carry the project tempo and the region starts, so ComfyUI lays chords and sections on your bars (needs ComfyUI-ReaComfy 0.6.4).
+- "Import Score + ABC + Lyrics" imports the ABC and lyrics as text items even when the score has no MIDI.
+
 ## [0.5.4] - 2026-11-27
 
 ### Changed
