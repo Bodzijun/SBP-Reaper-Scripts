@@ -38,15 +38,15 @@ local abc_path = json_path("abc_path")
 local lyrics_path = json_path("lyrics_path")
 local midi_error = content:match('"midi_error"%s*:%s*"(.-)"')
 local label = content:match('"label"%s*:%s*"(.-)"') or "YuE2 score"
-if not midi_path or midi_path == "" or not reaper.file_exists(midi_path) then
+local has_midi = midi_path and midi_path ~= "" and reaper.file_exists(midi_path)
+if not has_midi then
   if midi_error then
     midi_error = midi_error:gsub("\\\\", "\\"):gsub('\\"', '"')
     log("Score MIDI export failed: " .. midi_error)
   else
     log("The score manifest has no readable MIDI export. Re-run REAPER Score Output with export_midi enabled.")
   end
-  if abc_path then log("ABC source recorded at: " .. abc_path) end
-  return
+  log("Importing the ABC and lyrics as text items only.")
 end
 
 local track_name = reaper.GetExtState("REAPER_AI", "score_output_track_name")
@@ -104,8 +104,11 @@ reaper.Undo_BeginBlock()
 reaper.SetOnlyTrackSelected(track)
 reaper.SelectAllMediaItems(0, false)
 reaper.SetEditCurPos(position, true, false)
-reaper.InsertMedia(midi_path, 0)
-local item = reaper.GetSelectedMediaItem(0, 0)
+local item
+if has_midi then
+  reaper.InsertMedia(midi_path, 0)
+  item = reaper.GetSelectedMediaItem(0, 0)
+end
 if item then
   local take = reaper.GetActiveTake(item)
   if take then reaper.GetSetMediaItemTakeInfo_String(take, "P_NAME", label, true) end
@@ -115,5 +118,9 @@ if add_text_item("YuE2 Score ABC", label .. " — ABC", read_text(abc_path), pos
 if add_text_item("Lyrics", label .. " — Lyrics", read_text(lyrics_path), position) then imported_text = imported_text + 1 end
 reaper.Undo_EndBlock("Import ReaComfy YuE2 score, ABC and lyrics", -1)
 reaper.UpdateArrange()
-log("Imported YuE2 score MIDI: " .. midi_path .. "; text items: " .. tostring(imported_text))
+if has_midi then
+  log("Imported YuE2 score MIDI: " .. midi_path .. "; text items: " .. tostring(imported_text))
+else
+  log("Imported YuE2 score text items: " .. tostring(imported_text) .. " (no MIDI)")
+end
 if abc_path and reaper.file_exists(abc_path) then log("ABC source: " .. abc_path) end
