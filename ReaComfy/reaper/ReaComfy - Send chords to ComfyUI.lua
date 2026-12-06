@@ -75,6 +75,19 @@ for index, line in ipairs(lines) do
   if not used[index] then chord_prompt_parts[#chord_prompt_parts + 1] = line.text end
 end
 local chord_prompt = table.concat(chord_prompt_parts, "\n\n")
+-- Timed text: project tempo, region starts as [Section] marks, then chords,
+-- so ComfyUI can lay chords and sections on bars without guessing.
+local timed_entries = {}
+for _, line in ipairs(lines) do timed_entries[#timed_entries + 1] = {line.position, 1, line.text} end
+for _, region in ipairs(regions) do timed_entries[#timed_entries + 1] = {region[1], 0, "[" .. region[3] .. "]"} end
+table.sort(timed_entries, function(a, b)
+  if math.abs(a[1] - b[1]) > 1e-6 then return a[1] < b[1] end
+  return a[2] < b[2]
+end)
+local bpm = reaper.TimeMap_GetDividedBpmAtTime and reaper.TimeMap_GetDividedBpmAtTime(0) or reaper.Master_GetTempo()
+local timed_lines = {string.format("#bpm=%.3f", tonumber(bpm) or 120)}
+for _, entry in ipairs(timed_entries) do timed_lines[#timed_lines + 1] = string.format("%.6f|%s", entry[1], entry[3]) end
+text = table.concat(timed_lines, "\n")
 local file = io.open(cache .. "/reaper_to_comfy.json", "w")
 if not file then log("Cannot write chord manifest: " .. cache); return end
 file:write(string.format('{"source":"chords","job_id":"%s","text":"%s","chords":"%s"}', job_id, escape(chord_prompt), escape(text)))

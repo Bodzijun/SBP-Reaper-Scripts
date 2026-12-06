@@ -105,6 +105,8 @@ local keep_open_after_launch = reaper.GetExtState(EXT, "keep_open_pref") == "1"
 local select_result_on_import = reaper.GetExtState(EXT, "select_result_pref") == "1"
 local arrangement_folder_name = reaper.GetExtState(EXT, "arrangement_folder_name")
 if arrangement_folder_name == "" then arrangement_folder_name = (config.defaults and config.defaults.arrangement_folder_name) or "Arrangement" end
+local arrangement_desc_source = reaper.GetExtState(EXT, "arrangement_desc_source")
+if arrangement_desc_source ~= "name" and arrangement_desc_source ~= "none" then arrangement_desc_source = (config.defaults and config.defaults.arrangement_desc_source) or "notes" end
 local yue2_source_lyrics = reaper.GetExtState(EXT, "yue2_source_lyrics") ~= "0"
 local yue2_source_midi = reaper.GetExtState(EXT, "yue2_source_midi") ~= "0"
 local yue2_source_chords = reaper.GetExtState(EXT, "yue2_source_chords") ~= "0"
@@ -117,7 +119,9 @@ if yue2_chords_track == "" then yue2_chords_track = (config.defaults and config.
 local yue2_reference_track = reaper.GetExtState(EXT, "yue2_reference_track")
 if yue2_reference_track == "" and config.defaults then yue2_reference_track = config.defaults.yue2_reference_track or "" end
 local yue2_midi_scope = reaper.GetExtState(EXT, "yue2_midi_scope")
-if yue2_midi_scope ~= "project" and yue2_midi_scope ~= "selected" then yue2_midi_scope = (config.defaults and config.defaults.yue2_midi_scope) or "selected" end
+if yue2_midi_scope ~= "project" and yue2_midi_scope ~= "selected" and yue2_midi_scope ~= "track" then yue2_midi_scope = (config.defaults and config.defaults.yue2_midi_scope) or "selected" end
+local yue2_midi_track = reaper.GetExtState(EXT, "yue2_midi_track")
+if yue2_midi_track == "" then yue2_midi_track = (config.defaults and config.defaults.yue2_midi_track) or "Melody" end
 local video_track_name = reaper.GetExtState(EXT, "video_track_name")
 if video_track_name == "" and config.defaults then video_track_name = config.defaults.video_track_name or "" end
 local cutscene_track_name = reaper.GetExtState(EXT, "cutscene_track_name")
@@ -295,6 +299,7 @@ local function save_preferences(force)
     keep_open_pref = bool_pref(keep_open_after_launch),
     select_result_pref = bool_pref(select_result_on_import),
     arrangement_folder_name = arrangement_folder_name,
+    arrangement_desc_source = arrangement_desc_source,
     yue2_source_lyrics = bool_pref(yue2_source_lyrics),
     yue2_source_midi = bool_pref(yue2_source_midi),
     yue2_source_chords = bool_pref(yue2_source_chords),
@@ -304,6 +309,7 @@ local function save_preferences(force)
     yue2_chords_track = yue2_chords_track,
     yue2_reference_track = yue2_reference_track,
     yue2_midi_scope = yue2_midi_scope,
+    yue2_midi_track = yue2_midi_track,
     video_track_name = video_track_name,
     cutscene_track_name = cutscene_track_name,
   }
@@ -760,12 +766,18 @@ local function draw_yue2_tab()
   yue2_lyrics_track = text_field("Lyrics track", "##yue2_lyrics_track", yue2_lyrics_track)
   _, yue2_source_midi = reaper.ImGui_Checkbox(ctx, "MIDI score", yue2_source_midi)
   yue2_midi_scope = combo("MIDI range", "##yue2_midi_scope", yue2_midi_scope, {
-    {"selected", "Selected MIDI items"}, {"project", "Entire project"},
+    {"selected", "Selected MIDI items"}, {"project", "Entire project"}, {"track", "Track by name"},
   })
+  if yue2_midi_scope == "track" then
+    yue2_midi_track = text_field("MIDI track", "##yue2_midi_track", yue2_midi_track)
+  end
   _, yue2_source_chords = reaper.ImGui_Checkbox(ctx, "Chords text", yue2_source_chords)
   yue2_chords_track = text_field("Chords track", "##yue2_chords_track", yue2_chords_track)
   _, yue2_source_arrangement = reaper.ImGui_Checkbox(ctx, "Arrangement folder", yue2_source_arrangement)
   arrangement_folder_name = text_field("Arrangement folder", "##yue2_arrangement_folder", arrangement_folder_name)
+  arrangement_desc_source = combo("Style text from", "##yue2_arrangement_desc", arrangement_desc_source, {
+    {"notes", "Item notes"}, {"name", "Item (take) name"}, {"none", "Track name only"},
+  })
   _, yue2_source_reference = reaper.ImGui_Checkbox(ctx, "Reference audio", yue2_source_reference)
   yue2_reference_track = text_field("Reference track", "##yue2_reference_track", yue2_reference_track)
   hint("Leave the reference track empty to use the single selected audio item. If the reference has several items, glue them into one first.")
@@ -775,6 +787,10 @@ local function draw_yue2_tab()
 
   group_title("<-  IMPORT FROM COMFYUI")
   local width = half_button_width()
+  local import_help = select_result_on_import
+    and "Opens a dated list of cached results so you can pick the generated song(s) to import."
+    or "Imports the latest generated song (audio) from ComfyUI."
+  if button("Import audio result", -1, "import", import_help) then request_audio_import() end
   if button("Import Score + ABC + Lyrics", width, "import", "Imports the YuE2 score, ABC notation and lyrics output.") then pending_action = "import_score" end
   reaper.ImGui_SameLine(ctx)
   if button("Import external MIDI", width, "import", "Imports a MIDI file produced by an external ComfyUI node.") then pending_action = "import_midi_output" end

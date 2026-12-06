@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.4
+-- @version 0.5.5
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -54,6 +54,9 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.5 (2026-12-06)
+--   + YuE2 tab: Import audio result button; MIDI from a track by name (default Melody); choose where arrangement style text comes from (notes, take name or track only).
+--   + Chords are sent with the project tempo and region starts; score import works without MIDI. Needs ComfyUI-ReaComfy 0.6.4.
 --   v0.5.4 (2026-11-27)
 --   + Audio Inpaint preset for the rebuilt de-click node: Amount now defaults to 1.0, new Output choice ("removed" plays only what is taken out), clearer help. Needs ComfyUI-ReaComfy 0.6.3.
 --   v0.5.3 (2026-11-27)

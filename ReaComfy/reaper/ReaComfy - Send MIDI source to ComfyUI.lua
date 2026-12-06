@@ -227,7 +227,24 @@ end
 
 local items = {}
 local midi_scope = reaper.GetExtState("REAPER_AI", "yue2_midi_scope")
-if midi_scope == "project" then
+local midi_track_name = reaper.GetExtState("REAPER_AI", "yue2_midi_track")
+if midi_track_name == "" then midi_track_name = "Melody" end
+if midi_scope == "track" then
+  local wanted = midi_track_name:lower():gsub("^%s+", ""):gsub("%s+$", "")
+  for track_index = 0, reaper.CountTracks(0) - 1 do
+    local track = reaper.GetTrack(0, track_index)
+    local _, name = reaper.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
+    if (name or ""):lower():gsub("^%s+", ""):gsub("%s+$", "") == wanted then
+      for item_index = 0, reaper.CountTrackMediaItems(track) - 1 do
+        local track_item = reaper.GetTrackMediaItem(track, item_index)
+        local track_take = track_item and reaper.GetActiveTake(track_item)
+        if track_take and reaper.TakeIsMIDI(track_take) then
+          items[#items + 1] = {item = track_item, take = track_take}
+        end
+      end
+    end
+  end
+elseif midi_scope == "project" then
   for index = 0, reaper.CountMediaItems(0) - 1 do
     local project_item = reaper.GetMediaItem(0, index)
     local project_take = project_item and reaper.GetActiveTake(project_item)
@@ -245,7 +262,11 @@ else
   end
 end
 if #items == 0 then
-  log(midi_scope == "project" and "No MIDI items found in the project." or "Select one or more MIDI items first.")
+  if midi_scope == "track" then
+    log('No MIDI items found on a track named "' .. midi_track_name .. '".')
+  else
+    log(midi_scope == "project" and "No MIDI items found in the project." or "Select one or more MIDI items first.")
+  end
   return
 end
 table.sort(items, function(a, b)
