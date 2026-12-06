@@ -29,6 +29,7 @@ local config = {
     yue2_chords_track = "Chords",
     yue2_reference_track = "",
     arrangement_folder_name = "Arrangement",
+    arrangement_desc_source = "notes",
     yue2_midi_scope = "selected",
     yue2_midi_track = "Melody",
     video_track_name = "",

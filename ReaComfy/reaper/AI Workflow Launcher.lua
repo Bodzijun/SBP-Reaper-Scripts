@@ -105,6 +105,8 @@ local keep_open_after_launch = reaper.GetExtState(EXT, "keep_open_pref") == "1"
 local select_result_on_import = reaper.GetExtState(EXT, "select_result_pref") == "1"
 local arrangement_folder_name = reaper.GetExtState(EXT, "arrangement_folder_name")
 if arrangement_folder_name == "" then arrangement_folder_name = (config.defaults and config.defaults.arrangement_folder_name) or "Arrangement" end
+local arrangement_desc_source = reaper.GetExtState(EXT, "arrangement_desc_source")
+if arrangement_desc_source ~= "name" and arrangement_desc_source ~= "none" then arrangement_desc_source = (config.defaults and config.defaults.arrangement_desc_source) or "notes" end
 local yue2_source_lyrics = reaper.GetExtState(EXT, "yue2_source_lyrics") ~= "0"
 local yue2_source_midi = reaper.GetExtState(EXT, "yue2_source_midi") ~= "0"
 local yue2_source_chords = reaper.GetExtState(EXT, "yue2_source_chords") ~= "0"
@@ -297,6 +299,7 @@ local function save_preferences(force)
     keep_open_pref = bool_pref(keep_open_after_launch),
     select_result_pref = bool_pref(select_result_on_import),
     arrangement_folder_name = arrangement_folder_name,
+    arrangement_desc_source = arrangement_desc_source,
     yue2_source_lyrics = bool_pref(yue2_source_lyrics),
     yue2_source_midi = bool_pref(yue2_source_midi),
     yue2_source_chords = bool_pref(yue2_source_chords),
@@ -772,6 +775,9 @@ local function draw_yue2_tab()
   yue2_chords_track = text_field("Chords track", "##yue2_chords_track", yue2_chords_track)
   _, yue2_source_arrangement = reaper.ImGui_Checkbox(ctx, "Arrangement folder", yue2_source_arrangement)
   arrangement_folder_name = text_field("Arrangement folder", "##yue2_arrangement_folder", arrangement_folder_name)
+  arrangement_desc_source = combo("Style text from", "##yue2_arrangement_desc", arrangement_desc_source, {
+    {"notes", "Item notes"}, {"name", "Item (take) name"}, {"none", "Track name only"},
+  })
   _, yue2_source_reference = reaper.ImGui_Checkbox(ctx, "Reference audio", yue2_source_reference)
   yue2_reference_track = text_field("Reference track", "##yue2_reference_track", yue2_reference_track)
   hint("Leave the reference track empty to use the single selected audio item. If the reference has several items, glue them into one first.")

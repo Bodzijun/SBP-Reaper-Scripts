@@ -24,6 +24,23 @@ local function normalize_name(value)
   return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
 end
 local wanted_folder_name = normalize_name(folder_name)
+-- Where an item's playing-style text comes from: its notes, its active take
+-- name, or nothing (track name only). One source only, so REAPER's automatic
+-- take names never mix into notes-based descriptions.
+local desc_source = reaper.GetExtState("REAPER_AI", "arrangement_desc_source")
+if desc_source ~= "name" and desc_source ~= "none" then desc_source = "notes" end
+local function item_description(item)
+  local text = ""
+  if desc_source == "notes" then
+    local _, notes = reaper.GetSetMediaItemInfo_String(item, "P_NOTES", "", false)
+    text = notes or ""
+  elseif desc_source == "name" then
+    local take = reaper.GetActiveTake(item)
+    if take then text = reaper.GetTakeName(take) or "" end
+  end
+  text = text:gsub("[\r\n]+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  return text
+end
 local folder_index, folder_end = nil, nil
 for track_index = 0, reaper.CountTracks(0) - 1 do
   local track = reaper.GetTrack(0, track_index)
@@ -63,9 +80,11 @@ for _, region in ipairs(regions) do
       local _, instrument = reaper.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
       local in_arrangement_folder = folder_index and track_index > folder_index and track_index <= folder_end
       if in_arrangement_folder and instrument and instrument ~= "" then
-        local _, notes = reaper.GetSetMediaItemInfo_String(item, "P_NOTES", "", false)
+        local description = item_description(item)
         local line = instrument
-        if notes and notes:gsub("%s", "") ~= "" then line = line .. ": " .. notes:gsub("\r\n", " "):gsub("\n", " ") end
+        if description ~= "" and normalize_name(description) ~= normalize_name(instrument) then
+          line = line .. ": " .. description
+        end
         entries[#entries + 1] = line
       end
     end
