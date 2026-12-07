@@ -1,0 +1,315 @@
+-- @description ReaComfy - Import a YuE2 song laid out on the timeline
+-- @version 0.1.0
+-- @noindex
+-- @about
+--   Reads reacomfy_song_layout.json written by the ComfyUI node "REAPER Song Layout"
+--   and lays the song out like the ReaComfy song template: tempo and meter,
+--   sections as regions, one Lyrics item per sung line, a Chords track, the vocal
+--   melody as MIDI (with its syllables as lyric events) and the song audio.
+--   Everything is placed where the song really sings it, so it can be edited and
+--   sent back to YuE2 with the YuE2 / Music tab.
+
+local script_path = ({reaper.get_action_context()})[2]
+if script_path then script_path = script_path:gsub("^@", "") end
+local source_path = debug.getinfo(1, "S").source:sub(2):gsub("^@", "")
+local root = (script_path and script_path:match("^(.*)[\\/]reaper[\\/][^\\/]+$"))
+  or source_path:match("^(.*)[\\/]reaper[\\/][^\\/]+$")
+local function log(message) reaper.ShowConsoleMsg("ReaComfy: " .. tostring(message) .. "\n") end
+
+-- Minimal JSON reader (objects, arrays, strings with \u escapes, numbers, true/false/null).
+local function decode_json(text)
+  local position = 1
+  local function fail(message) error("JSON " .. message .. " at byte " .. position, 0) end
+  local function skip() position = text:find("[^ \t\r\n]", position) or (#text + 1) end
+  local value
+  local function read_string()
+    position = position + 1
+    local parts = {}
+    while true do
+      local stop = text:find('["\\]', position)
+      if not stop then fail("unterminated string") end
+      parts[#parts + 1] = text:sub(position, stop - 1)
+      if text:sub(stop, stop) == '"' then position = stop + 1; break end
+      local escape = text:sub(stop + 1, stop + 1)
+      local simple = ({b = "\b", f = "\f", n = "\n", r = "\r", t = "\t", ['"'] = '"', ["\\"] = "\\", ["/"] = "/"})[escape]
+      if simple then
+        parts[#parts + 1] = simple; position = stop + 2
+      elseif escape == "u" then
+        local code = tonumber(text:sub(stop + 2, stop + 5), 16) or 63
+        position = stop + 6
+        if code >= 0xD800 and code <= 0xDBFF and text:sub(position, position + 1) == "\\u" then
+          local low = tonumber(text:sub(position + 2, position + 5), 16) or 0xDC00
+          code = 0x10000 + (code - 0xD800) * 0x400 + (low - 0xDC00)
+          position = position + 6
+        end
+        parts[#parts + 1] = utf8.char(code)
+      else
+        fail("bad escape")
+      end
+    end
+    return table.concat(parts)
+  end
+  value = function()
+    skip()
+    local char = text:sub(position, position)
+    if char == "{" then
+      local result = {}
+      position = position + 1; skip()
+      if text:sub(position, position) == "}" then position = position + 1; return result end
+      while true do
+        skip()
+        if text:sub(position, position) ~= '"' then fail("expected key") end
+        local key = read_string(); skip()
+        if text:sub(position, position) ~= ":" then fail("expected ':'") end
+        position = position + 1
+        result[key] = value(); skip()
+        local separator = text:sub(position, position); position = position + 1
+        if separator == "}" then return result end
+        if separator ~= "," then fail("expected ',' or '}'") end
+      end
+    elseif char == "[" then
+      local result = {}
+      position = position + 1; skip()
+      if text:sub(position, position) == "]" then position = position + 1; return result end
+      while true do
+        result[#result + 1] = value(); skip()
+        local separator = text:sub(position, position); position = position + 1
+        if separator == "]" then return result end
+        if separator ~= "," then fail("expected ',' or ']'") end
+      end
+    elseif char == '"' then
+      return read_string()
+    elseif text:sub(position, position + 3) == "true" then position = position + 4; return true
+    elseif text:sub(position, position + 4) == "false" then position = position + 5; return false
+    elseif text:sub(position, position + 3) == "null" then position = position + 4; return nil
+    else
+      local number = text:match("^-?%d+%.?%d*[eE]?[%+%-]?%d*", position)
+      if not number or number == "" then fail("unexpected character") end
+      position = position + #number
+      return tonumber(number)
+    end
+  end
+  return value()
+end
+
+local candidates = {}
+local project_dir = reaper.GetProjectPathEx(0, "")
+if project_dir and project_dir ~= "" then candidates[#candidates + 1] = project_dir .. "/REAPER_AI_CACHE" end
+if root then candidates[#candidates + 1] = root .. "/runtime" end
+local profile = os.getenv("USERPROFILE") or os.getenv("HOME")
+if profile then candidates[#candidates + 1] = profile .. "/REAPER_AI_CACHE" end
+local content, manifest_path
+for _, cache in ipairs(candidates) do
+  local file = io.open(cache .. "/reacomfy_song_layout.json", "rb")
+  if file then content = file:read("*a"); file:close(); manifest_path = cache .. "/reacomfy_song_layout.json"; break end
+end
+if not content then
+  log("No song layout found. In ComfyUI run the 'REAPER Song Layout (YuE2 song -> REAPER)' node first.")
+  return
+end
+local ok, layout = pcall(decode_json, content)
+if not ok or type(layout) ~= "table" then log("Could not read " .. manifest_path .. ": " .. tostring(layout)); return end
+
+local LYRICS = reaper.GetExtState("REAPER_AI", "yue2_lyrics_track"); if LYRICS == "" then LYRICS = "Lyrics" end
+local CHORDS = reaper.GetExtState("REAPER_AI", "yue2_chords_track"); if CHORDS == "" then CHORDS = "Chords" end
+local MELODY = reaper.GetExtState("REAPER_AI", "yue2_midi_track"); if MELODY == "" then MELODY = "Melody" end
+local SONG, INSTRUMENT, PADS, ABC = "YuE2 Song", "Ins melody", "Chord pads", "YuE2 Score ABC"
+
+local function lower(value) return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower() end
+local function find_track(name)
+  for index = 0, reaper.CountTracks(0) - 1 do
+    local track = reaper.GetTrack(0, index)
+    local _, track_name = reaper.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
+    if lower(track_name) == lower(name) then return track end
+  end
+end
+local function track_named(name)
+  local track = find_track(name)
+  if track then return track end
+  reaper.InsertTrackAtIndex(reaper.CountTracks(0), true)
+  track = reaper.GetTrack(0, reaper.CountTracks(0) - 1)
+  reaper.GetSetMediaTrackInfo_String(track, "P_NAME", name, true)
+  return track
+end
+
+-- Ask before touching anything that is already there.
+local existing_regions = 0
+do
+  local _, markers, regions = reaper.CountProjectMarkers(0)
+  existing_regions = regions or 0
+end
+local existing_items = 0
+for _, name in ipairs({LYRICS, CHORDS, MELODY, INSTRUMENT, PADS}) do
+  local track = find_track(name)
+  if track then existing_items = existing_items + reaper.CountTrackMediaItems(track) end
+end
+local replace = false
+if existing_regions > 0 or existing_items > 0 then
+  local answer = reaper.ShowMessageBox(
+    string.format("This project already has %d region(s) and %d item(s) on the %s / %s / %s tracks.\n\nYes: replace them with the song layout.\nNo: keep them and add the layout alongside.\nCancel: do nothing.",
+      existing_regions, existing_items, LYRICS, CHORDS, MELODY),
+    "ReaComfy - Import YuE2 song layout", 3)
+  if answer == 2 then return end
+  replace = answer == 6
+end
+
+local bpm = tonumber(layout.bpm) or 120
+local signatures = layout.time_signatures or {}
+local first_meter = signatures[1] or {num = 4, den = 4}
+local num, den = tonumber(first_meter.num) or 4, tonumber(first_meter.den) or 4
+local bar_seconds = num * (60 / bpm) * (4 / den)
+local offset = tonumber(layout.offset) or 0
+-- Put bar 1 of the song on a REAPER bar line: the audio starts a little later
+-- than 0 so that YuE2's lead-in lands before it.
+local lead_bars = math.max(0, math.ceil(offset / bar_seconds - 1e-6))
+local shift = lead_bars * bar_seconds - offset
+local function at(seconds) return (tonumber(seconds) or 0) + shift end
+
+reaper.PreventUIRefresh(1)
+reaper.Undo_BeginBlock()
+
+-- Tempo and meter: one tempo for the whole song (YuE2's score tempo, corrected
+-- by how fast the audio really goes), a marker wherever the meter changes.
+for index = reaper.CountTempoTimeSigMarkers(0) - 1, 0, -1 do reaper.DeleteTempoTimeSigMarker(0, index) end
+reaper.SetTempoTimeSigMarker(0, -1, 0, -1, -1, bpm, num, den, false)
+for index = 2, #signatures do
+  local meter = signatures[index]
+  reaper.SetTempoTimeSigMarker(0, -1, at(meter.time), -1, -1, bpm, tonumber(meter.num) or 4, tonumber(meter.den) or 4, false)
+end
+reaper.UpdateTimeline()
+
+if replace then
+  for index = reaper.CountProjectMarkers(0) - 1, 0, -1 do
+    local _, is_region, _, _, _, number = reaper.EnumProjectMarkers(index)
+    if is_region then reaper.DeleteProjectMarker(0, number, true) end
+  end
+  for _, name in ipairs({LYRICS, CHORDS, MELODY, INSTRUMENT, PADS}) do
+    local track = find_track(name)
+    if track then
+      for index = reaper.CountTrackMediaItems(track) - 1, 0, -1 do
+        reaper.DeleteTrackMediaItem(track, reaper.GetTrackMediaItem(track, index))
+      end
+    end
+  end
+end
+
+local function color(r, g, b) return reaper.ColorToNative(r, g, b) | 0x1000000 end
+local SECTION_COLORS = {
+  intro = color(110, 130, 160), verse = color(80, 140, 200), ["pre-chorus"] = color(150, 120, 200),
+  chorus = color(210, 110, 80), bridge = color(120, 180, 110), outro = color(110, 130, 160),
+  instrumental = color(150, 150, 150), interlude = color(150, 150, 150),
+}
+local function section_color(name)
+  local clean = lower(name)
+  if clean:match("pre[%s%-_]*chorus") then return SECTION_COLORS["pre-chorus"] end
+  for key, value in pairs(SECTION_COLORS) do
+    if clean:find(key, 1, true) then return value end
+  end
+  return 0
+end
+
+-- Song audio.
+local song_track = track_named(SONG)
+local audio_path = layout.audio_path
+if audio_path and audio_path ~= "" and reaper.file_exists(audio_path) then
+  local source = reaper.PCM_Source_CreateFromFile(audio_path)
+  if source then
+    local item = reaper.AddMediaItemToTrack(song_track)
+    local take = reaper.AddTakeToMediaItem(item)
+    reaper.SetMediaItemTake_Source(take, source)
+    reaper.GetSetMediaItemTakeInfo_String(take, "P_NAME", layout.label or "YuE2 song", true)
+    reaper.SetMediaItemInfo_Value(item, "D_POSITION", shift)
+    reaper.SetMediaItemInfo_Value(item, "D_LENGTH", (reaper.GetMediaSourceLength(source)))
+    reaper.UpdateItemInProject(item)
+  end
+elseif audio_path then
+  log("Song audio not found: " .. tostring(audio_path))
+end
+
+-- Sections as regions.
+local sections = layout.sections or {}
+for _, section in ipairs(sections) do
+  reaper.AddProjectMarker2(0, true, at(section.start), at(section["end"]), section.name or "Section", -1, section_color(section.score_name or section.name))
+end
+
+-- One Lyrics item per sung line; approximate lines (more or fewer notes than syllables) are tinted.
+local lyrics_track = track_named(LYRICS)
+local approximate = 0
+for _, line in ipairs(layout.lines or {}) do
+  local item = reaper.AddMediaItemToTrack(lyrics_track)
+  local start, finish = at(line.start), at(line["end"])
+  reaper.SetMediaItemInfo_Value(item, "D_POSITION", start)
+  reaper.SetMediaItemInfo_Value(item, "D_LENGTH", math.max(0.25, finish - start))
+  reaper.GetSetMediaItemInfo_String(item, "P_NOTES", line.text or "", true)
+  if line.kind and line.kind ~= "fit" then
+    approximate = approximate + 1
+    reaper.SetMediaItemInfo_Value(item, "I_CUSTOMCOLOR", color(200, 160, 60))
+  end
+end
+
+-- Chords as text items, the format "Send chords" reads back.
+local chords_track = track_named(CHORDS)
+for _, chord in ipairs(layout.chords or {}) do
+  local item = reaper.AddMediaItemToTrack(chords_track)
+  reaper.SetMediaItemInfo_Value(item, "D_POSITION", at(chord.start))
+  reaper.SetMediaItemInfo_Value(item, "D_LENGTH", math.max(0.05, at(chord["end"]) - at(chord.start)))
+  reaper.GetSetMediaItemInfo_String(item, "P_NOTES", chord.name or "", true)
+end
+
+-- MIDI parts: vocal melody with its syllables as lyric events, the second line, and chord pads.
+local function midi_part(name, notes, velocity, with_words)
+  if not notes or #notes == 0 then return nil end
+  local song_end = at(layout.song_end or notes[#notes]["end"])
+  local track = track_named(name)
+  local item = reaper.CreateNewMIDIItemInProj(track, shift, math.max(song_end, shift + 1), false)
+  local take = item and reaper.GetActiveTake(item)
+  if not take then return nil end
+  reaper.GetSetMediaItemTakeInfo_String(take, "P_NAME", name, true)
+  for _, note in ipairs(notes) do
+    local start_ppq = reaper.MIDI_GetPPQPosFromProjTime(take, at(note.start))
+    local end_ppq = reaper.MIDI_GetPPQPosFromProjTime(take, at(note["end"]))
+    for _, pitch in ipairs(note.pitches or {note.pitch}) do
+      reaper.MIDI_InsertNote(take, false, false, start_ppq, math.max(start_ppq + 1, end_ppq), 0, math.floor(pitch), velocity, true)
+    end
+    if with_words and note.text and note.text ~= "" then
+      reaper.MIDI_InsertTextSysexEvt(take, false, false, start_ppq, 5, note.text)
+    end
+  end
+  reaper.MIDI_Sort(take)
+  return item
+end
+local notes = layout.notes or {}
+midi_part(MELODY, notes.Vocal, 100, true)
+midi_part(INSTRUMENT, notes.Ins, 90, false)
+midi_part(PADS, layout.chords, 64, false)
+
+-- The ABC and the style, for reference.
+local abc_text
+if layout.abc_path and reaper.file_exists(layout.abc_path) then
+  local file = io.open(layout.abc_path, "rb")
+  if file then abc_text = file:read("*a"); file:close() end
+end
+if abc_text and abc_text ~= "" then
+  local abc_track = track_named(ABC)
+  local item = reaper.AddMediaItemToTrack(abc_track)
+  reaper.SetMediaItemInfo_Value(item, "D_POSITION", shift)
+  reaper.SetMediaItemInfo_Value(item, "D_LENGTH", math.max(4, at(layout.song_end or 8) - shift))
+  local notes_text = abc_text
+  if layout.style and layout.style ~= "" then notes_text = "Style: " .. layout.style .. "\n\n" .. abc_text end
+  reaper.GetSetMediaItemInfo_String(item, "P_NOTES", notes_text, true)
+  reaper.SetMediaTrackInfo_Value(abc_track, "B_MUTE", 1)
+end
+
+reaper.Undo_EndBlock("ReaComfy: import YuE2 song layout", -1)
+reaper.PreventUIRefresh(-1)
+reaper.UpdateArrange()
+reaper.UpdateTimeline()
+
+log(string.format("YuE2 song layout imported: %d sections, %d lyric lines (%d approximate, tinted), %d chords, %.2f BPM %d/%d.",
+  #sections, #(layout.lines or {}), approximate, #(layout.chords or {}), bpm, num, den))
+log(string.format("Bar 1 of the song is at %.3f s (placed by %s%s).", shift + offset, tostring(layout.placed_by or "score"),
+  layout.recalled and ", score and lyrics recalled from YuE2" or ""))
+if layout.lyrics_paired == false then
+  log("The lyrics sections did not match the score sections; lines were laid along the whole song. Check them by ear.")
+end
+if layout.style and layout.style ~= "" then log("Style: " .. layout.style) end

@@ -2,6 +2,17 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.6] - 2026-12-07
+
+### Added
+
+- YuE2 / Music tab: **Import song layout (sections, lyrics, chords)**. Brings a finished YuE2 song back laid out like the song template, from the ComfyUI node `REAPER Song Layout` (ComfyUI-ReaComfy 0.6.5): the song tempo and meter, sections as regions, one `Lyrics` item per sung line at the time it is sung (tinted when the timing is approximate), a `Chords` track from the ABC chord symbols, `Melody` MIDI with each syllable as a lyric event, `Ins melody`, `Chord pads` and the song audio, with bar 1 on a REAPER bar line. Asks before replacing existing regions and items.
+
+### Fixed
+
+- Send MIDI source: the exported `.mid` was invalid when a MIDI item carried a track name or other meta event (for example MIDI imported from a file): meta events were written without their length, so YuE2 reported "data byte where an event should begin" or "event cut short", and REAPER could not open the file. Notation events are dropped, the REAPER track name is used once, and a note that ends and starts again on the same tick keeps its order.
+- Send regions as lyrics: each Lyrics item goes to the region it overlaps most, so a line sung as a pickup before its section's first bar lands in that section.
+
 ## [0.5.5] - 2026-12-06
 
 ### Added

@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.5
+-- @version 0.5.6
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -25,6 +25,7 @@
 --   [main] reaper/ReaComfy - Import Video Output.lua
 --   [main] reaper/ReaComfy - Import MIDI Output.lua
 --   [main] reaper/ReaComfy - Import Score Output.lua
+--   [main] reaper/ReaComfy - Import YuE2 song layout.lua
 --   [main] reaper/ReaComfy - Prepare YuE2 sources.lua
 --   [main] reaper/ReaComfy - Send MIDI source to ComfyUI.lua
 --   [main] reaper/ReaComfy - Send chords to ComfyUI.lua
@@ -54,6 +55,10 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.6 (2026-12-07)
+--   + YuE2 tab: Import song layout. A finished YuE2 song comes back laid out like the song template: tempo, sections as regions, one Lyrics item per sung line, Chords, Melody MIDI with lyric syllables, audio. Needs ComfyUI-ReaComfy 0.6.5 (REAPER Song Layout node).
+--   # Send MIDI source: exported .mid files are valid again with named or imported MIDI tracks (track names and other meta events were written without their length).
+--   # Send regions as lyrics: a line that starts a beat before its section (a pickup) goes to that section.
 --   v0.5.5 (2026-12-06)
 --   + YuE2 tab: Import audio result button; MIDI from a track by name (default Melody); choose where arrangement style text comes from (notes, take name or track only).
 --   + Chords are sent with the project tempo and region starts; score import works without MIDI. Needs ComfyUI-ReaComfy 0.6.4.

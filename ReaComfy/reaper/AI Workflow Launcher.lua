@@ -15,6 +15,7 @@ local macros_file = config.macros_file
 local send_action = config.send_action
 local import_action = config.import_action
 local import_score_action = root .. "/reaper/ReaComfy - Import Score Output.lua"
+local import_song_layout_action = root .. "/reaper/ReaComfy - Import YuE2 song layout.lua"
 local import_midi_output_action = root .. "/reaper/ReaComfy - Import MIDI Output.lua"
 local import_video_output_action = root .. "/reaper/ReaComfy - Import Video Output.lua"
 local import_text_output_action = root .. "/reaper/ReaComfy - Import Text Output.lua"
@@ -791,6 +792,7 @@ local function draw_yue2_tab()
     and "Opens a dated list of cached results so you can pick the generated song(s) to import."
     or "Imports the latest generated song (audio) from ComfyUI."
   if button("Import audio result", -1, "import", import_help) then request_audio_import() end
+  if button("Import song layout (sections, lyrics, chords)", -1, "import", "Lays a finished YuE2 song out on the timeline from the REAPER Song Layout node: tempo, sections as regions, one Lyrics item per sung line, Chords, the melody as MIDI and the audio, so you can edit it and send it back.") then pending_action = "import_song_layout" end
   if button("Import Score + ABC + Lyrics", width, "import", "Imports the YuE2 score, ABC notation and lyrics output.") then pending_action = "import_score" end
   reaper.ImGui_SameLine(ctx)
   if button("Import external MIDI", width, "import", "Imports a MIDI file produced by an external ComfyUI node.") then pending_action = "import_midi_output" end
@@ -934,7 +936,7 @@ end
 
 -- Actions that close the launcher afterwards unless "Keep launcher open" is on.
 local CLOSING_ACTIONS = {
-  send = true, import = true, import_score = true, import_midi_output = true,
+  send = true, import = true, import_score = true, import_song_layout = true, import_midi_output = true,
   import_video_output = true, import_text_output = true, export_video_selection = true,
   send_video_source = true, reference = true, workflow = true,
 }
@@ -947,6 +949,8 @@ local function perform_pending_action(action)
     return run_action(import_action, "Audio result imported.", "Could not import the ComfyUI result")
   elseif action == "import_score" then
     return run_action(import_score_action, "YuE2 score output imported.", "Could not import YuE2 score output")
+  elseif action == "import_song_layout" then
+    return run_action(import_song_layout_action, "YuE2 song layout imported.", "Could not import the YuE2 song layout")
   elseif action == "import_midi_output" then
     return run_action(import_midi_output_action, "External MIDI imported.", "Could not import external MIDI output")
   elseif action == "import_video_output" then
