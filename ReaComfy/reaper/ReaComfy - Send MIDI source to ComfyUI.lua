@@ -1,5 +1,5 @@
 -- @description ReaComfy - Send selected MIDI source to ComfyUI
--- @version 0.1.0
+-- @version 0.2.0
 -- @noindex
 -- @about Writes the selected external MIDI source to the ReaComfy manifest for YuE2 nodes.
 
@@ -64,6 +64,49 @@ local function vlq(value)
   return table.concat(result)
 end
 
+-- One event from REAPER's packed MIDI as Standard MIDI File bytes. REAPER hands
+-- meta events over as FF <type> <data> and sysex as F0 <data>; a file needs the
+-- length of the data before it, or every reader loses its place (issue #8:
+-- "data byte where an event should begin" right after a track name).
+local function smf_event(message, drop_name)
+  local status = message:byte(1)
+  if not status or status < 0x80 then return nil end
+  if status == 0xFF then
+    local kind = message:byte(2)
+    if not kind then return nil end
+    if kind == 0x2F then return nil end -- end of track: written once, at the end
+    if kind == 0x0F then return nil end -- REAPER notation data: meaningless outside REAPER
+    if kind == 0x03 and drop_name then return nil end -- the track is named from the REAPER track
+    local data = message:sub(3)
+    return string.char(0xFF, kind) .. vlq(#data) .. data
+  end
+  if status == 0xF0 then return string.char(0xF0) .. vlq(#message - 1) .. message:sub(2) end
+  if status == 0xF7 then return string.char(0xF7) .. vlq(#message - 1) .. message:sub(2) end
+  if status > 0xF0 then return nil end -- realtime and system common bytes have no place in a file
+  local sizes = {[0x80] = 3, [0x90] = 3, [0xA0] = 3, [0xB0] = 3, [0xC0] = 2, [0xD0] = 2, [0xE0] = 3}
+  local size = sizes[status & 0xF0]
+  if #message < size then return nil end
+  return message:sub(1, size)
+end
+
+-- Events in time order; at one tick note-offs come before note-ons, so a note
+-- repeated on the next beat is not cut short, and otherwise the order REAPER
+-- gave them is kept (table.sort alone is not stable).
+local function order_events(events)
+  for index, event in ipairs(events) do
+    event.order = index
+    local status = event.data:byte(1)
+    local kind = status & 0xF0
+    local off = kind == 0x80 or (kind == 0x90 and (event.data:byte(3) or 0) == 0)
+    event.rank = status == 0xFF and 0 or (off and 1 or 2)
+  end
+  table.sort(events, function(a, b)
+    if a.tick ~= b.tick then return a.tick < b.tick end
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    return a.order < b.order
+  end)
+end
+
 local function tempo_event()
   local bpm = reaper.TimeMap_GetDividedBpmAtTime and reaper.TimeMap_GetDividedBpmAtTime(0) or 120
   bpm = math.max(1, tonumber(bpm) or 120)
@@ -106,11 +149,8 @@ local function export_embedded_midi(takes, output_path)
           if first < 0x80 and running_status then message = string.char(running_status) .. message end
           local status = message:byte(1)
           if status and status >= 0x80 and status < 0xF0 then running_status = status else running_status = nil end
-          if not status or status < 0x80 then message = "" end
-          local event = message
-          if status == 0xFF and message:byte(2) == 0x0F then event = string.char(0xFF, 0x01) .. vlq(#message - 2) .. message:sub(3) end
-          if status == 0xF0 or status == 0xF7 then event = string.char(status) .. vlq(#message - 1) .. message:sub(2) end
-          if #event > 0 then
+          local event = smf_event(message)
+          if event then
             local project_time = reaper.MIDI_GetProjTimeFromPPQPos(take, local_tick)
             local tick = reaper.MIDI_GetPPQPosFromProjTime(ref_take, project_time)
             events[#events + 1] = {tick = math.max(0, math.floor(tick + 0.5)), data = event}
@@ -135,7 +175,7 @@ local function export_embedded_midi(takes, output_path)
       end
     end
   end
-  table.sort(events, function(a, b) return a.tick < b.tick end)
+  order_events(events)
   local track = {vlq(0) .. tempo_event()}
   local previous_tick = 0
   for _, event in ipairs(events) do
@@ -180,12 +220,10 @@ local function export_grouped_midi(groups, output_path)
             if first < 0x80 and running then message = string.char(running) .. message end
             local status = message:byte(1)
             if status and status >= 0x80 and status < 0xF0 then running = status else running = nil end
-            if status and status >= 0x80 then
+            local event = smf_event(message, true)
+            if event then
               local project_time = reaper.MIDI_GetProjTimeFromPPQPos(take, local_tick)
               local tick = math.max(0, math.floor(reaper.MIDI_GetPPQPosFromProjTime(reference_take, project_time) + 0.5))
-              local event = message
-              if status == 0xFF and message:byte(2) == 0x0F then event = string.char(0xFF, 0x01) .. vlq(#message - 2) .. message:sub(3) end
-              if status == 0xF0 or status == 0xF7 then event = string.char(status) .. vlq(#message - 1) .. message:sub(2) end
               events[#events + 1] = {tick = tick, data = event}
               if tick > max_tick then max_tick = tick end
             end
@@ -193,7 +231,7 @@ local function export_grouped_midi(groups, output_path)
         end
       end
     end
-    table.sort(events, function(a, b) return a.tick < b.tick end)
+    order_events(events)
     local name = group.name ~= "" and group.name or "REAPER MIDI"
     local body, previous = {vlq(0) .. string.char(0xFF, 0x03) .. vlq(#name) .. name}, 0
     for _, event in ipairs(events) do

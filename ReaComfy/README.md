@@ -104,6 +104,10 @@ Copy `ComfyUI/comfy_custom_nodes/reaper_bridge` into ComfyUI's `custom_nodes` di
 
 Connect `REAPER Input` to your processing graph and connect final audio outputs to one or more `REAPER Output` nodes. Use **Send selected item(s) to ComfyUI** and **Import ComfyUI result** in ReaComfy.
 
+### YuE2: bring a finished song back into REAPER
+
+To edit a song you already made in YuE2, run the ComfyUI node **REAPER Song Layout (YuE2 song → REAPER)** (ComfyUI-ReaComfy 0.6.5, example `reaper_yue2_song_to_reaper.json`) on the song's audio, then press **YuE2 / Music → Import song layout** in the launcher. YuE2 remembers the score and lyrics of the songs it sang, so the audio is usually all it needs; otherwise paste the ABC and the lyrics into the node. REAPER gets the song tempo and meter, the sections as regions, one `Lyrics` item per sung line where it is sung (tinted when the line has more or fewer notes than syllables, so its timing is approximate), a `Chords` track from the ABC chord symbols, `Melody` as MIDI with every syllable as a lyric event, `Ins melody`, `Chord pads` and the audio. This is the layout the YuE2 tab sends back, so you can change words, chords or the melody and generate again.
+
 ### YuE2: lyrics and song structure from REAPER regions
 
 YuE2 can use section tags such as `[Intro]`, `[Verse]`, `[Pre-Chorus]`, `[Chorus]`, `[Bridge]`, and `[Outro]`. ReaComfy can build this structure from REAPER regions:

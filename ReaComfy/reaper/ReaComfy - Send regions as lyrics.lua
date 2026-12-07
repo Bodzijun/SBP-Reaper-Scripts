@@ -1,5 +1,5 @@
 -- @description ReaComfy - Send REAPER regions as YuE2 lyrics
--- @version 0.1.0
+-- @version 0.2.0
 -- @noindex
 -- @about Builds section-tagged lyrics from project regions and writes the ReaComfy text manifest.
 
@@ -54,30 +54,43 @@ if lyrics_track_name == "" then lyrics_track_name = "Lyrics" end
 local function normalized_name(value) return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower() end
 local wanted_lyrics_track = normalized_name(lyrics_track_name)
 
-local function collect_region_text(start_time, end_time)
-  local lines = {}
-  for i = 0, reaper.CountMediaItems(0) - 1 do
-    local item = reaper.GetMediaItem(0, i)
-    local track = reaper.GetMediaItem_Track(item)
-    local _, track_name = reaper.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
-    if not track_name or normalized_name(track_name) ~= wanted_lyrics_track then goto continue end
-    local position = reaper.GetMediaItemInfo_Value(item, "D_POSITION")
-    local item_end = position + reaper.GetMediaItemInfo_Value(item, "D_LENGTH")
-    if position >= start_time and position < end_time and item_end > start_time then
-      local _, notes = reaper.GetSetMediaItemInfo_String(item, "P_NOTES", "", false)
-      if notes and notes:gsub("%s", "") ~= "" then
-        lines[#lines + 1] = notes:gsub("\r\n", "\n")
-      else
-        local take = reaper.GetActiveTake(item)
-        if take and not reaper.TakeIsMIDI(take) then
-          local _, name = reaper.GetSetMediaItemTakeInfo_String(take, "P_NAME", "", false)
-          if name and name:gsub("%s", "") ~= "" then lines[#lines + 1] = name end
-        end
+-- Every lyric item belongs to the region it overlaps most, so a line sung as a
+-- pickup a beat before its section's first bar still lands in that section.
+local lyric_items = {}
+for i = 0, reaper.CountMediaItems(0) - 1 do
+  local item = reaper.GetMediaItem(0, i)
+  local track = reaper.GetMediaItem_Track(item)
+  local _, track_name = reaper.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
+  if track_name and normalized_name(track_name) == wanted_lyrics_track then
+    local text
+    local _, notes = reaper.GetSetMediaItemInfo_String(item, "P_NOTES", "", false)
+    if notes and notes:gsub("%s", "") ~= "" then
+      text = notes:gsub("\r\n", "\n")
+    else
+      local take = reaper.GetActiveTake(item)
+      if take and not reaper.TakeIsMIDI(take) then
+        local _, name = reaper.GetSetMediaItemTakeInfo_String(take, "P_NAME", "", false)
+        if name and name:gsub("%s", "") ~= "" then text = name end
       end
     end
-    ::continue::
+    if text then
+      local position = reaper.GetMediaItemInfo_Value(item, "D_POSITION")
+      lyric_items[#lyric_items + 1] = {position = position, finish = position + reaper.GetMediaItemInfo_Value(item, "D_LENGTH"), text = text}
+    end
   end
-  return table.concat(lines, "\n")
+end
+table.sort(lyric_items, function(a, b) return a.position < b.position end)
+
+local function region_of(entry, regions)
+  local best, best_overlap
+  for index, region in ipairs(regions) do
+    local overlap = math.min(entry.finish, region.end_time) - math.max(entry.position, region.start_time)
+    if entry.finish <= entry.position then
+      overlap = (entry.position >= region.start_time and entry.position < region.end_time) and 0 or -1
+    end
+    if overlap >= 0 and (not best_overlap or overlap > best_overlap) then best, best_overlap = index, overlap end
+  end
+  return best
 end
 
 local regions = {}
@@ -99,9 +112,17 @@ end
 table.sort(regions, function(a, b) return a.start_time < b.start_time end)
 local sections = {}
 local manifest_regions = {}
-for _, region in ipairs(regions) do
+local region_lines = {}
+for _, entry in ipairs(lyric_items) do
+  local index = region_of(entry, regions)
+  if index then
+    region_lines[index] = region_lines[index] or {}
+    region_lines[index][#region_lines[index] + 1] = entry.text
+  end
+end
+for region_index, region in ipairs(regions) do
   local tag = section_tag(region.name)
-  local body = collect_region_text(region.start_time, region.end_time)
+  local body = table.concat(region_lines[region_index] or {}, "\n")
   sections[#sections + 1] = "[" .. tag .. "]"
   if body ~= "" then sections[#sections + 1] = body end
   sections[#sections + 1] = ""
