@@ -1,5 +1,5 @@
 -- @description ReaComfy - Prepare selected YuE2 sources
--- @version 0.1.0
+-- @version 0.2.0
 -- @noindex
 -- @about Combines lyrics, MIDI, chords, arrangement and reference audio into one manifest.
 
@@ -78,6 +78,7 @@ add_string("midi_path", json_string(midi_manifest, "midi_path"))
 add_string("chords_text", chords_text)
 add_string("chords_timed", json_string(chords_manifest, "chords"))
 add_string("arrangement_text", arrangement_text)
+add_string("arrangement_style", json_string(arrangement_manifest, "style"))
 add_string("reference_path", json_string(reference_manifest, "path"))
 add_number("reference_position", number_value(reference_manifest, "position"))
 add_number("reference_length", number_value(reference_manifest, "length"))
