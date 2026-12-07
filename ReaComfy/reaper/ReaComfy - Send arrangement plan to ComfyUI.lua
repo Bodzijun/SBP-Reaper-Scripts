@@ -95,18 +95,19 @@ if not folder_index then
   log("Arrangement folder not found: " .. folder_name)
   return
 end
-if #sections == 0 then log("No arrangement items found inside project regions in folder: " .. folder_name); return end
-local text = table.concat(sections, "\n\n")
 -- Items on the folder track itself carry the song-wide style (genre, voice,
 -- tempo), e.g. the 'Style: ...' item Import song layout creates.
 local style_parts = {}
 local folder_track = reaper.GetTrack(0, folder_index)
 for index = 0, reaper.CountTrackMediaItems(folder_track) - 1 do
   local _, notes = reaper.GetSetMediaItemInfo_String(reaper.GetTrackMediaItem(folder_track, index), "P_NOTES", "", false)
-  notes = (notes or ""):gsub("[\r\n]+", " "):gsub("^%s*[Ss]tyle%s*:%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
+  notes = (notes or ""):gsub("[\r\n]+", " "):gsub("^%s*[Ss]tyle%s*[Cc]hords%s*:%s*", ""):gsub("^%s*[Ss]tyle%s*:%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
   if notes ~= "" then style_parts[#style_parts + 1] = notes end
 end
 local style = table.concat(style_parts, ", ")
+if #sections == 0 and style == "" then log("No arrangement items found inside project regions in folder: " .. folder_name); return end
+local text = table.concat(sections, "\n\n")
+
 local job_id = tostring(os.time()) .. "_" .. tostring(math.floor(os.clock() * 1000) % 1000)
 os.remove(cache .. "/comfy_to_reaper.json")
 local file = io.open(cache .. "/reaper_to_comfy.json", "w")

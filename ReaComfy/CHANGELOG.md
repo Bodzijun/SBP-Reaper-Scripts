@@ -7,7 +7,8 @@ All notable changes to ReaComfy are documented here.
 ### Added
 
 - Import song layout recreates the arrangement: an `Arrangement` folder with one track per instrument from the YuE2 style line, each with an item over the song, and a `Style: ...` item on the folder with the genre, voice and tempo. With ComfyUI's `split_vocals` on it also imports `Vocals (stem)` and `Backing (stem)` and mutes the full mix. Replacing a layout also clears the previous song audio and ABC. Needs ComfyUI-ReaComfy 0.6.6.
-- Send arrangement plan: items on the Arrangement folder track itself are sent as the song-wide style (`style`), and ComfyUI adds it to the style line, so an imported song goes back with the style it came with.
+- When the style names no instrument, the folder gets one empty `Instrument (rename me)` track as a hint; a chord progression from the style goes to its own `Style chords:` item.
+- Send arrangement plan: items on the Arrangement folder track itself are sent as the song-wide style (`style`), also when the folder has no part items yet, and ComfyUI adds it to the style line, so an imported song goes back with the style it came with.
 
 ## [0.5.6] - 2026-12-07
 

@@ -165,7 +165,7 @@ end
 local existing_folder, existing_children = arrangement_folder()
 local arrangement = type(layout.arrangement) == "table" and layout.arrangement or {}
 local parts = arrangement.instruments or {}
-local wants_arrangement = #parts > 0 or (arrangement.general or "") ~= ""
+local wants_arrangement = #parts > 0 or (arrangement.general or "") ~= "" or (arrangement.chords or "") ~= ""
 if existing_folder and wants_arrangement then
   existing_items = existing_items + reaper.CountTrackMediaItems(existing_folder)
   for _, child in ipairs(existing_children) do existing_items = existing_items + reaper.CountTrackMediaItems(child) end
@@ -335,12 +335,20 @@ if wants_arrangement then
       reaper.GetSetMediaTrackInfo_String(folder, "P_NAME", ARRANGEMENT, true)
       reaper.SetMediaTrackInfo_Value(folder, "I_FOLDERDEPTH", 1)
     end
-    if (arrangement.general or "") ~= "" then
+    -- Style text on the folder: the general part over the first half of the
+    -- song, a chord progression written into the style over the second, so
+    -- each item stays readable.
+    local general, chords_text = arrangement.general or "", arrangement.chords or ""
+    local middle = (general ~= "" and chords_text ~= "") and (song_start + song_finish) / 2 or nil
+    local function folder_item(start, finish, text)
       local item = reaper.AddMediaItemToTrack(folder)
-      reaper.SetMediaItemInfo_Value(item, "D_POSITION", song_start)
-      reaper.SetMediaItemInfo_Value(item, "D_LENGTH", song_finish - song_start)
-      reaper.GetSetMediaItemInfo_String(item, "P_NOTES", "Style: " .. arrangement.general, true)
+      reaper.SetMediaItemInfo_Value(item, "D_POSITION", start)
+      reaper.SetMediaItemInfo_Value(item, "D_LENGTH", finish - start)
+      reaper.GetSetMediaItemInfo_String(item, "P_NOTES", text, true)
     end
+    if general ~= "" then folder_item(song_start, middle or song_finish, "Style: " .. general) end
+    if chords_text ~= "" then folder_item(middle or song_start, song_finish, "Style chords: " .. chords_text) end
+
     local folder_index = reaper.GetMediaTrackInfo_Value(folder, "IP_TRACKNUMBER")
     local last
     for offset_index, part in ipairs(parts) do
@@ -353,12 +361,17 @@ if wants_arrangement then
       reaper.SetMediaItemInfo_Value(item, "D_LENGTH", song_finish - song_start)
       last = track
     end
-    if last then
-      reaper.SetMediaTrackInfo_Value(last, "I_FOLDERDEPTH", -1)
+    if not last then
+      -- The style named no instrument: one empty child as a hint. A track
+      -- with no items is not sent, so it changes nothing until it is used.
+      reaper.InsertTrackAtIndex(folder_index, true)
+      last = reaper.GetTrack(0, folder_index)
+      reaper.GetSetMediaTrackInfo_String(last, "P_NAME", "Instrument (rename me)", true)
+      arrangement_note = string.format("the style names no instrument; add tracks inside the %s folder (one per instrument, an item where it plays)", ARRANGEMENT)
     else
-      reaper.SetMediaTrackInfo_Value(folder, "I_FOLDERDEPTH", 0)
+      arrangement_note = string.format("%d part(s) in the %s folder", #parts, ARRANGEMENT)
     end
-    arrangement_note = string.format("%d part(s) in the %s folder", #parts, ARRANGEMENT)
+    reaper.SetMediaTrackInfo_Value(last, "I_FOLDERDEPTH", -1)
   end
 end
 
