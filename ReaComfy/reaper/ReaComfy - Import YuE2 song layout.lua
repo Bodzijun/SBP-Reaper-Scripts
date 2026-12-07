@@ -98,10 +98,18 @@ if project_dir and project_dir ~= "" then candidates[#candidates + 1] = project_
 if root then candidates[#candidates + 1] = root .. "/runtime" end
 local profile = os.getenv("USERPROFILE") or os.getenv("HOME")
 if profile then candidates[#candidates + 1] = profile .. "/REAPER_AI_CACHE" end
-local content, manifest_path
+-- ComfyUI writes the layout where the last REAPER send pointed it (possibly
+-- another project's cache) and a copy in the home cache, so an older layout
+-- can sit in this project's cache: take the newest one written.
+local content, manifest_path, newest = nil, nil, -1
 for _, cache in ipairs(candidates) do
-  local file = io.open(cache .. "/reacomfy_song_layout.json", "rb")
-  if file then content = file:read("*a"); file:close(); manifest_path = cache .. "/reacomfy_song_layout.json"; break end
+  local path = cache .. "/reacomfy_song_layout.json"
+  local file = io.open(path, "rb")
+  if file then
+    local text = file:read("*a"); file:close()
+    local created = tonumber((text or ""):match('"created"%s*:%s*([%d%.eE%+]+)')) or 0
+    if text and text ~= "" and created > newest then content, manifest_path, newest = text, path, created end
+  end
 end
 if not content then
   log("No song layout found. In ComfyUI run the 'REAPER Song Layout (YuE2 song -> REAPER)' node first.")
@@ -425,6 +433,8 @@ reaper.UpdateTimeline()
 
 log(string.format("YuE2 song layout imported: %d sections, %d lyric lines (%d approximate, tinted), %d chords, %.2f BPM %d/%d.",
   #sections, #(layout.lines or {}), approximate, #(layout.chords or {}), bpm, num, den))
+log("Layout: " .. manifest_path .. (newest > 0 and os.date(" (made %Y-%m-%d %H:%M)", math.floor(newest)) or " (older layout without a date)"))
+if layout.song_key and layout.song_key ~= "" then log("YuE2 song " .. layout.song_key:sub(1, 12) .. ": " .. tostring(layout.song_found or "")) end
 log(string.format("Bar 1 of the song is at %.3f s (placed by %s%s).", shift + offset, tostring(layout.placed_by or "score"),
   layout.recalled and ", score and lyrics recalled from YuE2" or ""))
 if layout.lyrics_paired == false then
