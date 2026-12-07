@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.6
+-- @version 0.5.7
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -55,6 +55,9 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.7 (2026-12-07)
+--   + Import song layout also builds the Arrangement folder from the YuE2 style (one track per instrument, a Style item on the folder) and, when ComfyUI made them, vocal/backing stems. Needs ComfyUI-ReaComfy 0.6.6.
+--   + Send arrangement plan sends the folder's own Style item (genre, voice, tempo) with the parts.
 --   v0.5.6 (2026-12-07)
 --   + YuE2 tab: Import song layout. A finished YuE2 song comes back laid out like the song template: tempo, sections as regions, one Lyrics item per sung line, Chords, Melody MIDI with lyric syllables, audio. Needs ComfyUI-ReaComfy 0.6.5 (REAPER Song Layout node).
 --   # Send MIDI source: exported .mid files are valid again with named or imported MIDI tracks (track names and other meta events were written without their length).

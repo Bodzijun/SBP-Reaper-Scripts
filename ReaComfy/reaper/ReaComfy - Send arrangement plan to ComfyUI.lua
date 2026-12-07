@@ -1,5 +1,5 @@
 -- @description ReaComfy - Send arrangement plan to ComfyUI
--- @version 0.1.0
+-- @version 0.2.0
 -- @noindex
 local script_path = ({reaper.get_action_context()})[2]
 local root = debug.getinfo(1, "S").source:sub(2):match("^(.*)[\\/]reaper[\\/][^\\/]+$") or (script_path or ""):match("^(.*)[\\/]reaper[\\/][^\\/]+$")
@@ -97,10 +97,20 @@ if not folder_index then
 end
 if #sections == 0 then log("No arrangement items found inside project regions in folder: " .. folder_name); return end
 local text = table.concat(sections, "\n\n")
+-- Items on the folder track itself carry the song-wide style (genre, voice,
+-- tempo), e.g. the 'Style: ...' item Import song layout creates.
+local style_parts = {}
+local folder_track = reaper.GetTrack(0, folder_index)
+for index = 0, reaper.CountTrackMediaItems(folder_track) - 1 do
+  local _, notes = reaper.GetSetMediaItemInfo_String(reaper.GetTrackMediaItem(folder_track, index), "P_NOTES", "", false)
+  notes = (notes or ""):gsub("[\r\n]+", " "):gsub("^%s*[Ss]tyle%s*:%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if notes ~= "" then style_parts[#style_parts + 1] = notes end
+end
+local style = table.concat(style_parts, ", ")
 local job_id = tostring(os.time()) .. "_" .. tostring(math.floor(os.clock() * 1000) % 1000)
 os.remove(cache .. "/comfy_to_reaper.json")
 local file = io.open(cache .. "/reaper_to_comfy.json", "w")
 if not file then log("Cannot write arrangement manifest: " .. cache); return end
-file:write(string.format('{"source":"arrangement","job_id":"%s","folder":"%s","text":"%s"}', job_id, escape(folder_name), escape(text)))
+file:write(string.format('{"source":"arrangement","job_id":"%s","folder":"%s","text":"%s","style":"%s"}', job_id, escape(folder_name), escape(text), escape(style)))
 file:close()
 log("Arrangement plan is ready for ComfyUI: " .. cache .. "/reaper_to_comfy.json")

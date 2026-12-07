@@ -1,5 +1,5 @@
 -- @description ReaComfy - Import a YuE2 song laid out on the timeline
--- @version 0.1.0
+-- @version 0.2.0
 -- @noindex
 -- @about
 --   Reads reacomfy_song_layout.json written by the ComfyUI node "REAPER Song Layout"
@@ -114,6 +114,8 @@ local LYRICS = reaper.GetExtState("REAPER_AI", "yue2_lyrics_track"); if LYRICS =
 local CHORDS = reaper.GetExtState("REAPER_AI", "yue2_chords_track"); if CHORDS == "" then CHORDS = "Chords" end
 local MELODY = reaper.GetExtState("REAPER_AI", "yue2_midi_track"); if MELODY == "" then MELODY = "Melody" end
 local SONG, INSTRUMENT, PADS, ABC = "YuE2 Song", "Ins melody", "Chord pads", "YuE2 Score ABC"
+local ARRANGEMENT = reaper.GetExtState("REAPER_AI", "arrangement_folder_name"); if ARRANGEMENT == "" then ARRANGEMENT = "Arrangement" end
+local VOCAL_STEM, BACKING_STEM = "Vocals (stem)", "Backing (stem)"
 
 local function lower(value) return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower() end
 local function find_track(name)
@@ -143,10 +145,35 @@ for _, name in ipairs({LYRICS, CHORDS, MELODY, INSTRUMENT, PADS}) do
   local track = find_track(name)
   if track then existing_items = existing_items + reaper.CountTrackMediaItems(track) end
 end
+-- The Arrangement folder and its child tracks, as {folder, children}.
+local function arrangement_folder()
+  for index = 0, reaper.CountTracks(0) - 1 do
+    local track = reaper.GetTrack(0, index)
+    local _, name = reaper.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
+    if lower(name) == lower(ARRANGEMENT) and reaper.GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") == 1 then
+      local children, depth = {}, 1
+      for child = index + 1, reaper.CountTracks(0) - 1 do
+        local child_track = reaper.GetTrack(0, child)
+        children[#children + 1] = child_track
+        depth = depth + reaper.GetMediaTrackInfo_Value(child_track, "I_FOLDERDEPTH")
+        if depth <= 0 then break end
+      end
+      return track, children
+    end
+  end
+end
+local existing_folder, existing_children = arrangement_folder()
+local arrangement = type(layout.arrangement) == "table" and layout.arrangement or {}
+local parts = arrangement.instruments or {}
+local wants_arrangement = #parts > 0 or (arrangement.general or "") ~= ""
+if existing_folder and wants_arrangement then
+  existing_items = existing_items + reaper.CountTrackMediaItems(existing_folder)
+  for _, child in ipairs(existing_children) do existing_items = existing_items + reaper.CountTrackMediaItems(child) end
+end
 local replace = false
 if existing_regions > 0 or existing_items > 0 then
   local answer = reaper.ShowMessageBox(
-    string.format("This project already has %d region(s) and %d item(s) on the %s / %s / %s tracks.\n\nYes: replace them with the song layout.\nNo: keep them and add the layout alongside.\nCancel: do nothing.",
+    string.format("This project already has %d region(s) and %d item(s) on the %s / %s / %s tracks and the Arrangement folder.\n\nYes: replace them with the song layout.\nNo: keep them and add the layout alongside.\nCancel: do nothing.",
       existing_regions, existing_items, LYRICS, CHORDS, MELODY),
     "ReaComfy - Import YuE2 song layout", 3)
   if answer == 2 then return end
@@ -183,7 +210,7 @@ if replace then
     local _, is_region, _, _, _, number = reaper.EnumProjectMarkers(index)
     if is_region then reaper.DeleteProjectMarker(0, number, true) end
   end
-  for _, name in ipairs({LYRICS, CHORDS, MELODY, INSTRUMENT, PADS}) do
+  for _, name in ipairs({SONG, ABC, LYRICS, CHORDS, MELODY, INSTRUMENT, PADS}) do
     local track = find_track(name)
     if track then
       for index = reaper.CountTrackMediaItems(track) - 1, 0, -1 do
@@ -283,6 +310,84 @@ midi_part(MELODY, notes.Vocal, 100, true)
 midi_part(INSTRUMENT, notes.Ins, 90, false)
 midi_part(PADS, layout.chords, 64, false)
 
+-- Arrangement folder: one child track per instrument of the style line, each
+-- with one item over the song, and a 'Style' item on the folder itself with
+-- the rest (genre, voice, tempo). 'Send arrangement plan' reads both back.
+local song_start = sections[1] and at(sections[1].start) or shift
+local song_finish = at(layout.song_end or 0)
+if song_finish <= song_start then song_finish = song_start + 8 end
+local arrangement_note
+if wants_arrangement then
+  local folder = existing_folder
+  if folder and not replace then
+    arrangement_note = "kept the existing Arrangement folder (answer Yes to replace it)"
+  else
+    if folder then
+      for index = #existing_children, 1, -1 do reaper.DeleteTrack(existing_children[index]) end
+      for index = reaper.CountTrackMediaItems(folder) - 1, 0, -1 do
+        reaper.DeleteTrackMediaItem(folder, reaper.GetTrackMediaItem(folder, index))
+      end
+      reaper.SetMediaTrackInfo_Value(folder, "I_FOLDERDEPTH", 1)
+    else
+      local count = reaper.CountTracks(0)
+      reaper.InsertTrackAtIndex(count, true)
+      folder = reaper.GetTrack(0, count)
+      reaper.GetSetMediaTrackInfo_String(folder, "P_NAME", ARRANGEMENT, true)
+      reaper.SetMediaTrackInfo_Value(folder, "I_FOLDERDEPTH", 1)
+    end
+    if (arrangement.general or "") ~= "" then
+      local item = reaper.AddMediaItemToTrack(folder)
+      reaper.SetMediaItemInfo_Value(item, "D_POSITION", song_start)
+      reaper.SetMediaItemInfo_Value(item, "D_LENGTH", song_finish - song_start)
+      reaper.GetSetMediaItemInfo_String(item, "P_NOTES", "Style: " .. arrangement.general, true)
+    end
+    local folder_index = reaper.GetMediaTrackInfo_Value(folder, "IP_TRACKNUMBER")
+    local last
+    for offset_index, part in ipairs(parts) do
+      reaper.InsertTrackAtIndex(folder_index + offset_index - 1, true)
+      local track = reaper.GetTrack(0, folder_index + offset_index - 1)
+      reaper.GetSetMediaTrackInfo_String(track, "P_NAME", part, true)
+      reaper.SetMediaTrackInfo_Value(track, "I_FOLDERDEPTH", 0)
+      local item = reaper.AddMediaItemToTrack(track)
+      reaper.SetMediaItemInfo_Value(item, "D_POSITION", song_start)
+      reaper.SetMediaItemInfo_Value(item, "D_LENGTH", song_finish - song_start)
+      last = track
+    end
+    if last then
+      reaper.SetMediaTrackInfo_Value(last, "I_FOLDERDEPTH", -1)
+    else
+      reaper.SetMediaTrackInfo_Value(folder, "I_FOLDERDEPTH", 0)
+    end
+    arrangement_note = string.format("%d part(s) in the %s folder", #parts, ARRANGEMENT)
+  end
+end
+
+-- Optional vocal / backing stems: the full mix is muted under them.
+local stems = type(layout.stems) == "table" and layout.stems or {}
+local stem_count = 0
+for _, entry in ipairs({{stems.vocals, VOCAL_STEM}, {stems.backing, BACKING_STEM}}) do
+  local path, name = entry[1], entry[2]
+  if path and path ~= "" and reaper.file_exists(path) then
+    local source = reaper.PCM_Source_CreateFromFile(path)
+    if source then
+      local track = track_named(name)
+      if replace then
+        for index = reaper.CountTrackMediaItems(track) - 1, 0, -1 do
+          reaper.DeleteTrackMediaItem(track, reaper.GetTrackMediaItem(track, index))
+        end
+      end
+      local item = reaper.AddMediaItemToTrack(track)
+      local take = reaper.AddTakeToMediaItem(item)
+      reaper.SetMediaItemTake_Source(take, source)
+      reaper.GetSetMediaItemTakeInfo_String(take, "P_NAME", name, true)
+      reaper.SetMediaItemInfo_Value(item, "D_POSITION", shift)
+      reaper.SetMediaItemInfo_Value(item, "D_LENGTH", (reaper.GetMediaSourceLength(source)))
+      stem_count = stem_count + 1
+    end
+  end
+end
+if stem_count > 0 then reaper.SetMediaTrackInfo_Value(song_track, "B_MUTE", 1) end
+
 -- The ABC and the style, for reference.
 local abc_text
 if layout.abc_path and reaper.file_exists(layout.abc_path) then
@@ -313,3 +418,5 @@ if layout.lyrics_paired == false then
   log("The lyrics sections did not match the score sections; lines were laid along the whole song. Check them by ear.")
 end
 if layout.style and layout.style ~= "" then log("Style: " .. layout.style) end
+if arrangement_note then log("Arrangement: " .. arrangement_note .. ".") end
+if stem_count > 0 then log("Vocal and backing stems imported; the full mix track is muted.") end
