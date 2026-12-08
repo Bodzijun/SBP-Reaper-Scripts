@@ -587,6 +587,8 @@ local function close_and_launch()
   -- A preset can require its own input preparation (e.g. speech edits need
   -- exactly the item, so they always glue).
   reaper.SetExtState(EXT, "input_mode", macros.input_mode or input_mode, false)
+  -- Generated audio (TTS) keeps its own length instead of the item's.
+  reaper.SetExtState(EXT, "result_length", macros.result_length or "item", false)
   reaper.SetExtState(EXT, "destination_mode", destination_mode, false)
   reaper.SetExtState(EXT, "track_output_mode", track_output_mode, false)
   reaper.SetExtState(EXT, "destination_track_name", destination_track_name, false)

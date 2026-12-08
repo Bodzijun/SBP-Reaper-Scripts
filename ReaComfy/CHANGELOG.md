@@ -2,6 +2,18 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.8] - 2026-12-08
+
+### Added
+
+- Mova TTS preset (`mova_tts_api.json`): Ukrainian text-to-speech with the ComfyUI node `REAPER Mova TTS` (ComfyUI-ReaComfy 0.6.7). Pick one of four voices (tetiana, mykyta, oleksa, lada) or Voice = reference to clone the selected item (type its exact words). The selected item marks where the speech goes. The first run installs Mova TTS by itself; the audio codec needs a free Hugging Face token once (accept the terms on huggingface.co/neuphonic/neucodec, paste a Read token into the preset).
+
+### Fixed
+
+- TTS presets (Mova TTS, ZONOS3 TTS) import the whole generated speech at its own length, from its start. Before, the result was cut to the length and offset of the selected item. Presets can ask for this with `result_length = "full"` in `AI Workflow Macros.lua`.
+
+- Send MIDI source: a velocity or note value above 127 (MIDI data bytes stop at 127; some scripts push past it) is held at 127. Before, it was written as is and YuE2 stopped with "track N has an event cut short of its data bytes" (issue #8).
+
 ## [0.5.7] - 2026-12-07
 
 ### Added
