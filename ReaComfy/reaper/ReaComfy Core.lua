@@ -71,6 +71,9 @@ if output_format ~= "wav" then output_format = "flac" end
 local input_mode = reaper.GetExtState("REAPER_AI", "input_mode")
 reaper.DeleteExtState("REAPER_AI", "input_mode", false)
 if input_mode ~= "glue" then input_mode = "source" end
+local result_length = reaper.GetExtState("REAPER_AI", "result_length")
+reaper.DeleteExtState("REAPER_AI", "result_length", false)
+if result_length ~= "full" then result_length = "item" end
 local destination_mode = reaper.GetExtState("REAPER_AI", "destination_mode")
 reaper.DeleteExtState("REAPER_AI", "destination_mode", false)
 if destination_mode ~= "track" and destination_mode ~= "selected" then destination_mode = "lane" end
@@ -402,7 +405,18 @@ local function import_when_ready()
     local processed_take = reaper.AddTakeToMediaItem(processed_item)
     local processed_source = reaper.PCM_Source_CreateFromFile(result.path)
     reaper.SetMediaItemTake_Source(processed_take, processed_source)
-    if temporary_source_path then
+    if result_length == "full" then
+      -- Generated audio (e.g. TTS): the whole result, from its start, at its own length.
+      local source_length = reaper.GetMediaSourceLength(processed_source)
+      if source_length and source_length > 0 then
+        reaper.SetMediaItemInfo_Value(processed_item, "D_LENGTH", source_length)
+      end
+      reaper.SetMediaItemInfo_Value(processed_item, "D_SNAPOFFSET", 0)
+      reaper.SetMediaItemTakeInfo_Value(processed_take, "D_STARTOFFS", 0)
+      reaper.SetMediaItemTakeInfo_Value(processed_take, "D_PLAYRATE", 1)
+      reaper.SetMediaItemTakeInfo_Value(processed_take, "D_PITCH", 0)
+      reaper.SetMediaItemTakeInfo_Value(processed_take, "B_PPITCH", 0)
+    elseif temporary_source_path then
       -- The hidden Glue already rendered the original source offset, rate and
       -- pitch into the AI input. Do not apply them a second time on import.
       reaper.SetMediaItemTakeInfo_Value(processed_take, "D_STARTOFFS", 0)

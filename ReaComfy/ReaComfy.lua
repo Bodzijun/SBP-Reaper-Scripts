@@ -43,6 +43,7 @@
 --   workflows/nemotron_reuse_api.json
 --   workflows/zonos3_tts_api.json
 --   workflows/zonos3_speech_edit_api.json
+--   workflows/mova_tts_api.json
 --   workflows/eq_match_api.json
 --   workflows/dynamic_eq_match_api.json
 --   workflows/voice_leveler_api.json
@@ -56,6 +57,8 @@
 --   LICENSE
 -- @changelog
 --   v0.5.8 (2026-12-08)
+--   + Mova TTS preset (Ukrainian text-to-speech): four ready voices or a voice cloned from the selected item, installs itself on first run. Needs ComfyUI-ReaComfy 0.6.7 and a free Hugging Face token once (the audio codec is gated).
+--   # TTS presets (Mova, ZONOS3) import the whole generated speech at its own length; before, it was cut to the length of the selected item.
 --   # Send MIDI source: a velocity or note value above 127 (pushed there by a script) is held at 127 instead of breaking the file ("event cut short of its data bytes" in YuE2).
 --   v0.5.7 (2026-12-07)
 --   + Import song layout also builds the Arrangement folder from the YuE2 style (one track per instrument, a Style item on the folder) and, when ComfyUI made them, vocal/backing stems. Needs ComfyUI-ReaComfy 0.6.6.
