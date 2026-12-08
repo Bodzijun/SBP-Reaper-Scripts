@@ -7,6 +7,7 @@ All notable changes to ReaComfy are documented here.
 ### Fixed
 
 - Mova TTS preset sets the node input `speaker` (renamed from `voice` in ComfyUI-ReaComfy 0.6.8, because the MiniMax Music Toolkit pack rewrites every ComfyUI drop-down called `voice` and the run failed with "voice: 'custom' not in list"). Needs ComfyUI-ReaComfy 0.6.8.
+- Import ComfyUI result did not see a result when another project tab (or an unsaved project) was open: it looked only in the open project's cache, while ComfyUI writes to the cache of the project that last sent material (named in `REAPER_AI_CACHE/current_project.txt`). That cache is now searched too, for the manifest and for the cached-result list.
 
 ## [0.5.9] - 2026-12-08
 
