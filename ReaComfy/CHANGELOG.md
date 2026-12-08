@@ -2,6 +2,12 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.10] - 2026-12-08
+
+### Fixed
+
+- Mova TTS preset sets the node input `speaker` (renamed from `voice` in ComfyUI-ReaComfy 0.6.8, because the MiniMax Music Toolkit pack rewrites every ComfyUI drop-down called `voice` and the run failed with "voice: 'custom' not in list"). Needs ComfyUI-ReaComfy 0.6.8.
+
 ## [0.5.9] - 2026-12-08
 
 ### Added

@@ -177,7 +177,7 @@ return {
     },
     {
       label = "Voice",
-      node = "2", input = "voice", kind = "choice", default = "tetiana",
+      node = "2", input = "speaker", kind = "choice", default = "tetiana",
       options = {"tetiana", "mykyta", "oleksa", "lada", "reference"},
       help = "tetiana, lada: female; mykyta, oleksa: male. reference: clone the voice of the selected item (type its exact words below)."
     },

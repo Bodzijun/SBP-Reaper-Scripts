@@ -1,5 +1,5 @@
 {
   "1": {"class_type": "LoadAudio", "inputs": {"audio": "replace-at-runtime.wav"}},
-  "2": {"class_type": "REAPERMovaTTS", "inputs": {"reference_audio": ["1", 0], "text": "Доброго дня! Сьогодні я розповім вам про нашу нову систему.", "voice": "tetiana", "seed": 0, "reference_text": "", "split": "lines", "gap_ms": 350, "sentence_pause_ms": 150, "quality": "Q8_0", "watermark": true, "hf_token": "", "device": "auto", "timeout_s": 900}},
+  "2": {"class_type": "REAPERMovaTTS", "inputs": {"reference_audio": ["1", 0], "text": "Доброго дня! Сьогодні я розповім вам про нашу нову систему.", "speaker": "tetiana", "seed": 0, "reference_text": "", "split": "lines", "gap_ms": 350, "sentence_pause_ms": 150, "quality": "Q8_0", "watermark": true, "hf_token": "", "device": "auto", "timeout_s": 900}},
   "3": {"class_type": "SaveAudio", "inputs": {"audio": ["2", 0], "filename_prefix": "reaper_ai/replace-at-runtime_mova"}}
 }
