@@ -1,5 +1,5 @@
 -- @description ReaComfy - Send selected MIDI source to ComfyUI
--- @version 0.2.0
+-- @version 0.2.1
 -- @noindex
 -- @about Writes the selected external MIDI source to the ReaComfy manifest for YuE2 nodes.
 
@@ -86,7 +86,12 @@ local function smf_event(message, drop_name)
   local sizes = {[0x80] = 3, [0x90] = 3, [0xA0] = 3, [0xB0] = 3, [0xC0] = 2, [0xD0] = 2, [0xE0] = 3}
   local size = sizes[status & 0xF0]
   if #message < size then return nil end
-  return message:sub(1, size)
+  -- A data byte has the top bit clear. A value above 127 (a velocity a script
+  -- pushed past the limit) would read as the start of a new event, and YuE2
+  -- stops with "event cut short of its data bytes", so it is held at 127.
+  local bytes = {status}
+  for index = 2, size do bytes[index] = math.min(message:byte(index), 127) end
+  return string.char(table.unpack(bytes))
 end
 
 -- Events in time order; at one tick note-offs come before note-ons, so a note

@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.7
+-- @version 0.5.8
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -55,6 +55,8 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.8 (2026-12-08)
+--   # Send MIDI source: a velocity or note value above 127 (pushed there by a script) is held at 127 instead of breaking the file ("event cut short of its data bytes" in YuE2).
 --   v0.5.7 (2026-12-07)
 --   + Import song layout also builds the Arrangement folder from the YuE2 style (one track per instrument, a Style item on the folder) and, when ComfyUI made them, vocal/backing stems. Needs ComfyUI-ReaComfy 0.6.6.
 --   + Send arrangement plan sends the folder's own Style item (genre, voice, tempo) with the parts.

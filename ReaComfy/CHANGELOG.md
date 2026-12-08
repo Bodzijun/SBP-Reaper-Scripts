@@ -2,6 +2,12 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.8] - 2026-12-08
+
+### Fixed
+
+- Send MIDI source: a velocity or note value above 127 (MIDI data bytes stop at 127; some scripts push past it) is held at 127. Before, it was written as is and YuE2 stopped with "track N has an event cut short of its data bytes" (issue #8).
+
 ## [0.5.7] - 2026-12-07
 
 ### Added
