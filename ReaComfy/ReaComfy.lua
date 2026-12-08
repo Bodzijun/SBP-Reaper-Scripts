@@ -43,7 +43,6 @@
 --   workflows/nemotron_reuse_api.json
 --   workflows/zonos3_tts_api.json
 --   workflows/zonos3_speech_edit_api.json
---   workflows/mova_tts_api.json
 --   workflows/eq_match_api.json
 --   workflows/dynamic_eq_match_api.json
 --   workflows/voice_leveler_api.json
@@ -57,7 +56,7 @@
 --   LICENSE
 -- @changelog
 --   v0.5.10 (2026-12-08)
---   # Mova TTS preset: the voice list showed singer names and the run failed with "voice: 'custom' not in list" when the MiniMax Music Toolkit pack is installed. The preset now sets the node's renamed "speaker" input. Needs ComfyUI-ReaComfy 0.6.8.
+--   - Mova TTS preset removed (the ComfyUI node is gone in ComfyUI-ReaComfy 0.6.8).
 --   # Import ComfyUI result finds results in the cache ComfyUI wrote to (the project that last sent material), also when another or an unsaved project tab is open.
 --   v0.5.9 (2026-12-08)
 --   + Mova TTS preset (Ukrainian text-to-speech): four ready voices or a voice cloned from the selected item, installs itself on first run. Needs ComfyUI-ReaComfy 0.6.7 and a free Hugging Face token once (the audio codec is gated).
