@@ -2,7 +2,7 @@
 
 All notable changes to ReaComfy are documented here.
 
-## [0.5.8] - 2026-12-08
+## [0.5.9] - 2026-12-08
 
 ### Added
 
@@ -11,6 +11,10 @@ All notable changes to ReaComfy are documented here.
 ### Fixed
 
 - TTS presets (Mova TTS, ZONOS3 TTS) import the whole generated speech at its own length, from its start. Before, the result was cut to the length and offset of the selected item. Presets can ask for this with `result_length = "full"` in `AI Workflow Macros.lua`.
+
+## [0.5.8] - 2026-12-08
+
+### Fixed
 
 - Send MIDI source: a velocity or note value above 127 (MIDI data bytes stop at 127; some scripts push past it) is held at 127. Before, it was written as is and YuE2 stopped with "track N has an event cut short of its data bytes" (issue #8).
 
