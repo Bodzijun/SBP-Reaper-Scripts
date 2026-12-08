@@ -166,49 +166,6 @@ return {
     { label = "Pause between lines (ms)", node = "2", input = "gap_ms", min = 0, max = 2000, default = 350, integer = true }
   },
 
-  ["mova_tts_api.json"] = {
-    result_length = "full",
-    note = "Ukrainian TTS. Select any audio item: the speech is placed there. With Voice = reference the item is also the voice to clone (5-12 s, one speaker, no music or echo). Needs a free Hugging Face token once, see the HF token field.",
-    {
-      label = "Text to speak",
-      node = "2", input = "text", kind = "string", multiline = true,
-      default = "Доброго дня! Сьогодні я розповім вам про нашу нову систему.", required = true,
-      help = "Ukrainian text. Each line is generated separately and joined. Numbers, dates and Latin words are read out automatically; mark a stress yourself with + (за+мок). The first run installs Mova TTS automatically (5-20 minutes, about 4 GB)."
-    },
-    {
-      label = "Voice",
-      node = "2", input = "voice", kind = "choice", default = "tetiana",
-      options = {"tetiana", "mykyta", "oleksa", "lada", "reference"},
-      help = "tetiana, lada: female; mykyta, oleksa: male. reference: clone the voice of the selected item (type its exact words below)."
-    },
-    {
-      label = "Reference text (Voice = reference)",
-      node = "2", input = "reference_text", kind = "string", multiline = true, default = "",
-      help = "Exactly what is said in the selected item, word for word (numbers as spoken). A wrong transcript gives slurred or skipped words."
-    },
-    { label = "Seed (0 = new take)", node = "2", input = "seed", min = 0, max = 999999, default = 0, integer = true,
-      help = "Each take sounds a little different. Keep a seed to regenerate the same take; if a word is stretched or skipped, try another." },
-    { label = "Pause between lines (ms)", node = "2", input = "gap_ms", min = 0, max = 2000, default = 350, integer = true },
-    { label = "Pause between sentences (ms)", node = "2", input = "sentence_pause_ms", min = 0, max = 1000, default = 150, integer = true },
-    {
-      label = "Model size",
-      node = "2", input = "quality", kind = "choice", default = "Q8_0",
-      options = {"Q8_0", "Q4_K_M"},
-      help = "Q8_0: 0.8 GB, best. Q4_K_M: 0.6 GB, nearly the same."
-    },
-    {
-      label = "Watermark",
-      node = "2", input = "watermark", kind = "choice", default = "On",
-      options = {"On", "Off"}, values = {On = true, Off = false},
-      help = "Inaudible Perth watermark, so generated speech can be recognised as generated."
-    },
-    {
-      label = "Hugging Face token (once)",
-      node = "2", input = "hf_token", kind = "string", default = "",
-      help = "The audio codec (NeuCodec) is gated. Once: sign in at huggingface.co, open huggingface.co/neuphonic/neucodec and press 'Agree and access repository', then create a Read token at huggingface.co/settings/tokens and paste it here. ComfyUI remembers it, so you can clear this field after the first run."
-    }
-  },
-
   ["zonos3_speech_edit_api.json"] = {
     -- Speech edits need exactly the selected item, so this preset always glues it.
     input_mode = "glue",

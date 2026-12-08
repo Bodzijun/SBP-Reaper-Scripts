@@ -74,8 +74,23 @@ end
 local project_dir = reaper.GetProjectPathEx(0, "")
 local candidates = {}
 if project_dir and project_dir ~= "" then candidates[#candidates + 1] = project_dir .. "/REAPER_AI_CACHE" end
-candidates[#candidates + 1] = root .. "/runtime"
 local user_profile = os.getenv("USERPROFILE") or os.getenv("HOME")
+-- ComfyUI writes results to the cache named in current_project.txt (the project
+-- that last sent material), which is not the open tab's cache when another
+-- project or an unsaved one is active.
+if user_profile then
+  local pointer = io.open(user_profile .. "/REAPER_AI_CACHE/current_project.txt", "r")
+  if pointer then
+    local target = (pointer:read("*a") or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    pointer:close()
+    local known = false
+    for _, cache in ipairs(candidates) do
+      if cache:gsub("\\", "/"):lower() == target:gsub("\\", "/"):lower() then known = true end
+    end
+    if target ~= "" and not known then candidates[#candidates + 1] = target end
+  end
+end
+candidates[#candidates + 1] = root .. "/runtime"
 if user_profile then candidates[#candidates + 1] = user_profile .. "/REAPER_AI_CACHE" end
 
 local content

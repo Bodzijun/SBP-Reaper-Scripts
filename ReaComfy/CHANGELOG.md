@@ -2,6 +2,16 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.10] - 2026-12-08
+
+### Removed
+
+- Mova TTS preset. The ComfyUI node is removed in ComfyUI-ReaComfy 0.6.8.
+
+### Fixed
+
+- Import ComfyUI result did not see a result when another project tab (or an unsaved project) was open: it looked only in the open project's cache, while ComfyUI writes to the cache of the project that last sent material (named in `REAPER_AI_CACHE/current_project.txt`). That cache is now searched too, for the manifest and for the cached-result list.
+
 ## [0.5.9] - 2026-12-08
 
 ### Added
