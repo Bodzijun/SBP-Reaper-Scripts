@@ -168,7 +168,7 @@ return {
 
   ["mova_tts_api.json"] = {
     result_length = "full",
-    note = "Ukrainian TTS. Select any audio item: the speech is placed there. With Voice = reference the item is also the voice to clone (5-12 s, one speaker, no music or echo). Needs a free Hugging Face token once, see the HF token field.",
+    note = "Ukrainian TTS. Select any audio item: the speech is placed there. With Voice = reference the item is also the voice to clone (5-12 s, one speaker, no music or echo; only the first 12 s are used). Needs a free Hugging Face token once, see the HF token field.",
     {
       label = "Text to speak",
       node = "2", input = "text", kind = "string", multiline = true,
@@ -184,7 +184,7 @@ return {
     {
       label = "Reference text (Voice = reference)",
       node = "2", input = "reference_text", kind = "string", multiline = true, default = "",
-      help = "Exactly what is said in the selected item, word for word (numbers as spoken). A wrong transcript gives slurred or skipped words."
+      help = "Exactly what is said in the selected item, word for word (numbers as spoken). Leave empty and ComfyUI transcribes it with Whisper (needs ComfyUI-ReaComfy 0.6.8). A wrong transcript gives slurred or skipped words."
     },
     { label = "Seed (0 = new take)", node = "2", input = "seed", min = 0, max = 999999, default = 0, integer = true,
       help = "Each take sounds a little different. Keep a seed to regenerate the same take; if a word is stretched or skipped, try another." },
