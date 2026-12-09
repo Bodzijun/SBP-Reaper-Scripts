@@ -1,5 +1,5 @@
 -- @description ReaComfy - Import latest Video Output node result
--- @version 0.1.0
+-- @version 0.1.1
 -- @noindex
 
 local source_path = debug.getinfo(1, "S").source:sub(2):gsub("^@", "")
@@ -12,12 +12,37 @@ if project_dir and project_dir ~= "" then candidates[#candidates + 1] = project_
 candidates[#candidates + 1] = root .. "/runtime"
 local profile = os.getenv("USERPROFILE") or os.getenv("HOME")
 if profile then candidates[#candidates + 1] = profile .. "/REAPER_AI_CACHE" end
-local content
-for _, cache in ipairs(candidates) do
-  local file = io.open(cache .. "/reacomfy_video.json", "r")
-  if file then content = file:read("*a"); file:close(); if content then break end end
+-- ComfyUI writes where the last REAPER send pointed it (current_project.txt):
+-- another project's cache, or the home cache when the project was not saved
+-- yet. Look in all of them and take the newest manifest, and say which one.
+local pointer = profile and io.open(profile .. "/REAPER_AI_CACHE/current_project.txt", "r")
+if pointer then
+  local pointed = (pointer:read("*a") or ""):gsub("%s+$", "")
+  pointer:close()
+  if pointed ~= "" then candidates[#candidates + 1] = pointed end
 end
+local function newest_manifest(name)
+  local best, best_path, best_created = nil, nil, -1
+  for _, cache in ipairs(candidates) do
+    local path = cache .. "/" .. name
+    local file = io.open(path, "r")
+    if file then
+      local text = file:read("*a"); file:close()
+      if text and text ~= "" then
+        local made = tonumber(text:match('"created"%s*:%s*([%d%.eE%+]+)')) or 0
+        if made > best_created then best, best_path, best_created = text, path, made end
+      end
+    end
+  end
+  return best, best_path, best_created
+end
+local function describe(path, made)
+  local when = (made and made > 0) and os.date("%Y-%m-%d %H:%M", math.floor(made)) or "time not recorded"
+  return tostring(path) .. " (made " .. when .. ")"
+end
+local content, manifest_path, made = newest_manifest("reacomfy_video.json")
 if not content then log("Video output manifest was not found."); return end
+log("Importing " .. describe(manifest_path, made))
 local path = content:match('"video_path"%s*:%s*"(.-)"')
 local label = content:match('"label"%s*:%s*"(.-)"') or "ComfyUI Video"
 if not path then log("Video output manifest has no video_path."); return end
