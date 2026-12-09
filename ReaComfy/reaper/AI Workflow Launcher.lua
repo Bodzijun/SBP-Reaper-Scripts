@@ -634,6 +634,77 @@ local function clear_reacomfy_cache()
   set_status("ReaComfy cache cleared (" .. tostring(removed) .. " file(s)).", "ok")
 end
 
+-- Where results are: ComfyUI writes into the folder the last REAPER send
+-- pointed it to (REAPER_AI_CACHE/current_project.txt in the home folder), which
+-- is the cache of the project that sent, or the home cache if none did. An
+-- import looks in this project's cache, that folder and the home cache and
+-- takes the newest result of its kind.
+local function home_cache()
+  local home = os.getenv("USERPROFILE") or os.getenv("HOME")
+  return home and (home .. "/REAPER_AI_CACHE") or nil
+end
+
+local function project_cache()
+  local project_dir = reaper.GetProjectPathEx(0, "")
+  if not project_dir or project_dir == "" then return nil end
+  return project_dir .. "/REAPER_AI_CACHE"
+end
+
+local function project_saved()
+  local _, file_name = reaper.EnumProjects(-1, "")
+  return file_name ~= nil and file_name ~= ""
+end
+
+local function comfy_cache()
+  local home = home_cache()
+  if not home then return nil end
+  local file = io.open(home .. "/current_project.txt", "r")
+  if file then
+    local pointed = (file:read("*a") or ""):gsub("%s+$", "")
+    file:close()
+    if pointed ~= "" then return pointed end
+  end
+  return home
+end
+
+local function same_folder(a, b)
+  if not a or not b then return false end
+  local function norm(path) return path:gsub("\\", "/"):gsub("/+$", ""):lower() end
+  return norm(a) == norm(b)
+end
+
+local function open_folder(path)
+  if not path or path == "" then set_status("No cache folder yet.", "error"); return end
+  reaper.RecursiveCreateDirectory(path, 0)
+  if reaper.CF_ShellExecute then
+    reaper.CF_ShellExecute(path)
+  elseif (reaper.GetOS() or ""):match("^Win") then
+    os.execute('start "" "' .. path:gsub("/", "\\") .. '"')
+  elseif (reaper.GetOS() or ""):match("^OSX") or (reaper.GetOS() or ""):match("^macOS") then
+    os.execute('open "' .. path .. '"')
+  else
+    os.execute('xdg-open "' .. path .. '" >/dev/null 2>&1 &')
+  end
+  set_status("Opened " .. path, "ok")
+end
+
+local function draw_cache_info()
+  local writes, here = comfy_cache(), project_cache()
+  reaper.ImGui_TextWrapped(ctx, "ComfyUI writes results to:\n" .. tostring(writes or "?"))
+  if project_saved() then
+    reaper.ImGui_TextWrapped(ctx, "This project's cache:\n" .. tostring(here or "?"))
+  else
+    hint("This project is not saved yet: its results go to the home cache (" .. tostring(home_cache() or "?") .. "). Save the project before sending to keep its results with it.")
+  end
+  if project_saved() and here and writes and not same_folder(writes, here) then
+    hint("ComfyUI is still writing to another cache (the last project that sent something). Send anything from this project to switch it. Imports look in both and take the newest result; the console names the file and when it was made.")
+  end
+  local width = half_button_width()
+  if button("Open folder ComfyUI writes to", width, "neutral", tostring(writes or "")) then open_folder(writes) end
+  reaper.ImGui_SameLine(ctx)
+  if button("Open this project's cache", width, "neutral", tostring(here or "")) then open_folder(project_saved() and here or home_cache()) end
+end
+
 local function request_audio_import()
   if select_result_on_import then open_cached_picker() else pending_action = "import" end
 end
@@ -794,10 +865,11 @@ local function draw_yue2_tab()
     and "Opens a dated list of cached results so you can pick the generated song(s) to import."
     or "Imports the latest generated song (audio) from ComfyUI."
   if button("Import audio result", -1, "import", import_help) then request_audio_import() end
-  if button("Import song layout (sections, lyrics, chords)", -1, "import", "Lays a finished YuE2 song out on the timeline from the REAPER Song Layout node: tempo, sections as regions, one Lyrics item per sung line, Chords, the melody as MIDI and the audio, so you can edit it and send it back.") then pending_action = "import_song_layout" end
+  if button("Import song layout (sections, lyrics, chords)", -1, "import", "Imports everything from the REAPER Song Layout node in one go: tempo, sections as regions, one Lyrics item per sung line, Chords, the melody as MIDI, the audio, the arrangement folder and the ABC. No other import is needed after it.") then pending_action = "import_song_layout" end
   if button("Import Score + ABC + Lyrics", width, "import", "Imports the YuE2 score, ABC notation and lyrics output.") then pending_action = "import_score" end
   reaper.ImGui_SameLine(ctx)
   if button("Import external MIDI", width, "import", "Imports a MIDI file produced by an external ComfyUI node.") then pending_action = "import_midi_output" end
+  hint("Import song layout brings the whole song; the other buttons bring one part each. Every button takes the newest result of its own node (Score Output, MIDI Output...), so they can come from different runs. The console names the file and when it was made; Settings > Cache shows and opens the folders.")
 end
 
 local function draw_video_tab()
@@ -849,6 +921,9 @@ local function draw_settings_tab()
   tooltip("The launcher stays open, shows the job status and imports the result when ComfyUI finishes.")
   _, select_result_on_import = reaper.ImGui_Checkbox(ctx, "Choose cached result when importing", select_result_on_import)
   hint("Shows a dated list so repeated ComfyUI runs do not get imported together.")
+
+  group_title("CACHE")
+  draw_cache_info()
 
   group_title("MAINTENANCE")
   if button("Clear ReaComfy cache", -1, "danger", "Deletes bridge manifests and temporary comfy_to_reaper_* results.\nProject media is not touched.") then clear_reacomfy_cache() end

@@ -1,5 +1,5 @@
 -- @description ReaComfy - Import a YuE2 song laid out on the timeline
--- @version 0.2.0
+-- @version 0.2.1
 -- @noindex
 -- @about
 --   Reads reacomfy_song_layout.json written by the ComfyUI node "REAPER Song Layout"
@@ -98,6 +98,12 @@ if project_dir and project_dir ~= "" then candidates[#candidates + 1] = project_
 if root then candidates[#candidates + 1] = root .. "/runtime" end
 local profile = os.getenv("USERPROFILE") or os.getenv("HOME")
 if profile then candidates[#candidates + 1] = profile .. "/REAPER_AI_CACHE" end
+local pointer = profile and io.open(profile .. "/REAPER_AI_CACHE/current_project.txt", "r")
+if pointer then
+  local pointed = (pointer:read("*a") or ""):gsub("%s+$", "")
+  pointer:close()
+  if pointed ~= "" then candidates[#candidates + 1] = pointed end
+end
 -- ComfyUI writes the layout where the last REAPER send pointed it (possibly
 -- another project's cache) and a copy in the home cache, so an older layout
 -- can sit in this project's cache: take the newest one written.
@@ -117,6 +123,7 @@ if not content then
 end
 local ok, layout = pcall(decode_json, content)
 if not ok or type(layout) ~= "table" then log("Could not read " .. manifest_path .. ": " .. tostring(layout)); return end
+log("Importing " .. manifest_path .. " (made " .. (newest > 0 and os.date("%Y-%m-%d %H:%M", math.floor(newest)) or "time not recorded") .. ")")
 
 local LYRICS = reaper.GetExtState("REAPER_AI", "yue2_lyrics_track"); if LYRICS == "" then LYRICS = "Lyrics" end
 local CHORDS = reaper.GetExtState("REAPER_AI", "yue2_chords_track"); if CHORDS == "" then CHORDS = "Chords" end

@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.10
+-- @version 0.5.11
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -55,6 +55,10 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.11 (2026-12-09)
+--   + Settings > Cache: shows where ComfyUI writes results and this project's cache, with buttons to open both. Warns when the project is not saved yet or ComfyUI still writes to another project's cache.
+--   # Score, MIDI, Text and Video imports take the newest result from all caches (this project, the folder ComfyUI writes to, the home cache) instead of the first one found, and the console names the file and when it was made. Needs ComfyUI-ReaComfy 0.6.9 for the time.
+--   # Import song layout is described as the import-everything button; a note in the YuE2 tab explains what each import brings.
 --   v0.5.10 (2026-12-08)
 --   - Mova TTS preset removed (the ComfyUI node is gone in ComfyUI-ReaComfy 0.6.8).
 --   # Import ComfyUI result finds results in the cache ComfyUI wrote to (the project that last sent material), also when another or an unsaved project tab is open.

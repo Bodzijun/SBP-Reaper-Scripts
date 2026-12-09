@@ -2,6 +2,17 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.11] - 2026-12-09
+
+### Added
+
+- Settings > Cache (issue #17): shows the folder ComfyUI writes results to and this project's cache, with a button to open each. It says when the project is not saved yet (results then go to the home cache) and when ComfyUI is still writing to another project's cache.
+
+### Fixed
+
+- Import Score + ABC + Lyrics, Import external MIDI, text and video imports could bring back an older result: they took the first manifest found (this project's cache before the folder ComfyUI writes to). They now take the newest one from this project's cache, the folder ComfyUI writes to and the home cache, and the console names the file and when it was made (the time needs ComfyUI-ReaComfy 0.6.9).
+- YuE2 tab: Import song layout is described as the button that imports everything; a note explains that the other buttons each bring one part, from the newest run of their own node.
+
 ## [0.5.10] - 2026-12-08
 
 ### Removed
