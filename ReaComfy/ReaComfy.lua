@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.11
+-- @version 0.5.12
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -36,6 +36,7 @@
 --   reaper/AI Workflow Config.lua
 --   reaper/AI Workflow Macros.lua
 --   reaper/ReaComfy Core.lua
+--   reaper/ReaComfy Cache.lua
 --   reaper/ReaComfy User Config.lua.example
 --   bridge/reaper_comfy_bridge.py
 --   workflows/reacomfy_passthrough_api.json
@@ -55,6 +56,13 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.12 (2026-12-10)
+--   + ComfyUI follows the active project: while the launcher is open (and on any ReaComfy send or import) ComfyUI's results go to the cache of the project tab you are in, or the home cache while it is not saved (issue #17).
+--   + An import copies a result made in another project's cache into this project's cache, so the project keeps its own files.
+--   # Import song layout asks before bringing back an older song when a newer YuE2 score was made without the Song Layout node.
+--   # Import ComfyUI result takes the newest result manifest from every cache, not the first one found.
+--   # Clear ReaComfy cache keeps the files the open project plays and no longer resets where ComfyUI writes.
+--   # Settings > Cache shows one folder (this project's cache) with buttons for it and the home cache; the cached-result list also shows results in caches ComfyUI wrote to before and names the folder of each.
 --   v0.5.11 (2026-12-09)
 --   + Settings > Cache: shows where ComfyUI writes results and this project's cache, with buttons to open both. Warns when the project is not saved yet or ComfyUI still writes to another project's cache.
 --   # Score, MIDI, Text and Video imports take the newest result from all caches (this project, the folder ComfyUI writes to, the home cache) instead of the first one found, and the console names the file and when it was made. Needs ComfyUI-ReaComfy 0.6.9 for the time.

@@ -25,6 +25,7 @@ local reference_action = root .. "/reaper/ReaComfy - Send reference audio to Com
 local yue2_sources_action = root .. "/reaper/ReaComfy - Prepare YuE2 sources.lua"
 
 local EXT = "REAPER_AI"
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua")
 
 local function log(message)
   reaper.ShowConsoleMsg("REAPER AI: " .. message .. "\n")
@@ -164,30 +165,27 @@ end
 -- Cached results --------------------------------------------------------------
 
 local function cached_result_caches()
-  local result = {}
-  local project_dir = reaper.GetProjectPathEx(0, "")
-  if project_dir and project_dir ~= "" then result[#result + 1] = project_dir .. "/REAPER_AI_CACHE" end
-  result[#result + 1] = root .. "/runtime"
-  local user_profile = os.getenv("USERPROFILE") or os.getenv("HOME")
-  if user_profile then result[#result + 1] = user_profile .. "/REAPER_AI_CACHE" end
-  return result
+  -- This project's cache, the folder ComfyUI writes to, the runtime and home
+  -- caches and the caches ComfyUI wrote to before (other projects).
+  return cache.folders(root)
 end
 
 local function refresh_cached_files()
   local found, seen = {}, {}
   local extensions = {wav = true, flac = true, mp3 = true, ogg = true, m4a = true}
-  for _, cache in ipairs(cached_result_caches()) do
+  for _, folder in ipairs(cached_result_caches()) do
+    local where = cache.describe(folder .. "/x")
     local index = 0
     while true do
-      local filename = reaper.EnumerateFiles(cache, index)
+      local filename = reaper.EnumerateFiles(folder, index)
       if not filename then break end
       local lower = filename:lower()
       local ext = lower:match("%.([%w]+)$")
       if ext and extensions[ext] and lower:match("comfy_to_reaper[_%-]") then
-        local path = cache .. "/" .. filename
+        local path = folder .. "/" .. filename
         if not seen[path:lower()] and reaper.file_exists(path) then
           seen[path:lower()] = true
-          found[#found + 1] = {path = path, label = filename}
+          found[#found + 1] = {path = path, label = filename .. "   (" .. where .. ")"}
         end
       end
       index = index + 1
@@ -607,17 +605,21 @@ local function close_and_launch()
 end
 
 local function clear_reacomfy_cache()
+  -- Only this project's cache, the launcher's runtime folder and the home
+  -- cache: other projects' caches belong to those projects.
   local directories = {}
   local project_dir = reaper.GetProjectPathEx(0, "")
   if project_dir and project_dir ~= "" then directories[#directories + 1] = project_dir .. "/REAPER_AI_CACHE" end
   directories[#directories + 1] = root .. "/runtime"
-  local user_root = os.getenv("USERPROFILE") or os.getenv("HOME")
-  if user_root then directories[#directories + 1] = user_root .. "/REAPER_AI_CACHE" end
-  local removed = 0
+  if cache.home() then directories[#directories + 1] = cache.home() end
+  -- A result the open project plays is kept, wherever it is: clearing the cache
+  -- must never take media out from under the timeline.
+  local used = cache.used_files()
+  local removed, kept = 0, 0
   local function is_reacomfy_file(name)
     local lower = tostring(name or ""):lower()
     return lower == "reaper_to_comfy.json" or lower == "comfy_to_reaper.json" or lower == "latest_result.json"
-      or lower == "current_project.txt" or lower:match("^reacomfy_") or lower:match("^comfy_to_reaper_")
+      or lower:match("^reacomfy_") or lower:match("^comfy_to_reaper_")
   end
   for _, directory in ipairs(directories) do
     local names, index = {}, 0
@@ -628,51 +630,24 @@ local function clear_reacomfy_cache()
       index = index + 1
     end
     for _, name in ipairs(names) do
-      if os.remove(directory .. "/" .. name) then removed = removed + 1 end
+      local path = directory .. "/" .. name
+      if used[cache.norm(path)] then
+        kept = kept + 1
+      elseif os.remove(path) then
+        removed = removed + 1
+      end
     end
   end
-  set_status("ReaComfy cache cleared (" .. tostring(removed) .. " file(s)).", "ok")
+  local message = "ReaComfy cache cleared (" .. tostring(removed) .. " file(s))."
+  if kept > 0 then message = message .. " Kept " .. tostring(kept) .. " file(s) this project plays." end
+  set_status(message, "ok")
 end
 
--- Where results are: ComfyUI writes into the folder the last REAPER send
--- pointed it to (REAPER_AI_CACHE/current_project.txt in the home folder), which
--- is the cache of the project that sent, or the home cache if none did. An
--- import looks in this project's cache, that folder and the home cache and
--- takes the newest result of its kind.
-local function home_cache()
-  local home = os.getenv("USERPROFILE") or os.getenv("HOME")
-  return home and (home .. "/REAPER_AI_CACHE") or nil
-end
-
-local function project_cache()
-  local project_dir = reaper.GetProjectPathEx(0, "")
-  if not project_dir or project_dir == "" then return nil end
-  return project_dir .. "/REAPER_AI_CACHE"
-end
-
-local function project_saved()
-  local _, file_name = reaper.EnumProjects(-1, "")
-  return file_name ~= nil and file_name ~= ""
-end
-
-local function comfy_cache()
-  local home = home_cache()
-  if not home then return nil end
-  local file = io.open(home .. "/current_project.txt", "r")
-  if file then
-    local pointed = (file:read("*a") or ""):gsub("%s+$", "")
-    file:close()
-    if pointed ~= "" then return pointed end
-  end
-  return home
-end
-
-local function same_folder(a, b)
-  if not a or not b then return false end
-  local function norm(path) return path:gsub("\\", "/"):gsub("/+$", ""):lower() end
-  return norm(a) == norm(b)
-end
-
+-- Where results are: ComfyUI writes into the folder named in
+-- <home>/REAPER_AI_CACHE/current_project.txt. While the launcher is open it
+-- keeps that on the active project (see follow_active_project), so whatever
+-- ComfyUI makes lands in the project you are looking at. Imports still look in
+-- every cache, take the newest result and copy it into this project's cache.
 local function open_folder(path)
   if not path or path == "" then set_status("No cache folder yet.", "error"); return end
   reaper.RecursiveCreateDirectory(path, 0)
@@ -688,21 +663,30 @@ local function open_folder(path)
   set_status("Opened " .. path, "ok")
 end
 
+local follow_checked = 0
+local function follow_active_project(force)
+  local now = reaper.time_precise()
+  if not force and now - follow_checked < 0.5 then return end
+  follow_checked = now
+  local folder, changed = cache.point_here()
+  if changed and folder then
+    log("ComfyUI now writes results to " .. folder .. (cache.project() and " (the active project)." or " (home cache: the active project is not saved yet)."))
+  end
+end
+
 local function draw_cache_info()
-  local writes, here = comfy_cache(), project_cache()
-  reaper.ImGui_TextWrapped(ctx, "ComfyUI writes results to:\n" .. tostring(writes or "?"))
-  if project_saved() then
-    reaper.ImGui_TextWrapped(ctx, "This project's cache:\n" .. tostring(here or "?"))
+  local writes, here = cache.target(), cache.project()
+  if here then
+    reaper.ImGui_TextWrapped(ctx, "ComfyUI writes results to this project's cache:\n" .. tostring(here))
   else
-    hint("This project is not saved yet: its results go to the home cache (" .. tostring(home_cache() or "?") .. "). Save the project before sending to keep its results with it.")
+    reaper.ImGui_TextWrapped(ctx, "This project is not saved yet, so ComfyUI writes to the home cache:\n" .. tostring(writes or "?"))
+    hint("Save the project and ComfyUI's next results go to its own cache.")
   end
-  if project_saved() and here and writes and not same_folder(writes, here) then
-    hint("ComfyUI is still writing to another cache (the last project that sent something). Send anything from this project to switch it. Imports look in both and take the newest result; the console names the file and when it was made.")
-  end
+  hint("While this window is open, ComfyUI follows the project tab you are in. Every import takes the newest result from any cache and copies it into this project's cache, so a song made while another project was active still lands here.")
   local width = half_button_width()
-  if button("Open folder ComfyUI writes to", width, "neutral", tostring(writes or "")) then open_folder(writes) end
+  if button("Open this project's cache", width, "neutral", tostring(here or writes or "")) then open_folder(here or writes) end
   reaper.ImGui_SameLine(ctx)
-  if button("Open this project's cache", width, "neutral", tostring(here or "")) then open_folder(project_saved() and here or home_cache()) end
+  if button("Open home cache", width, "neutral", tostring(cache.home() or "")) then open_folder(cache.home()) end
 end
 
 local function request_audio_import()
@@ -926,8 +910,8 @@ local function draw_settings_tab()
   draw_cache_info()
 
   group_title("MAINTENANCE")
-  if button("Clear ReaComfy cache", -1, "danger", "Deletes bridge manifests and temporary comfy_to_reaper_* results.\nProject media is not touched.") then clear_reacomfy_cache() end
-  hint("Removes bridge manifests and temporary ReaComfy files only.")
+  if button("Clear ReaComfy cache", -1, "danger", "Deletes ReaComfy manifests and comfy_to_reaper_* / reacomfy_* results.\nFiles used by items in the open project are kept.") then clear_reacomfy_cache() end
+  hint("Removes ReaComfy manifests and results from the caches. Files the open project plays are kept.")
 end
 
 local TABS = {
@@ -1050,6 +1034,7 @@ end
 
 local function loop()
   pending_action = nil
+  follow_active_project(first_frame)
   save_preferences()
   poll_workflow_result()
   if reaper.ImGui_SetNextWindowSizeConstraints then reaper.ImGui_SetNextWindowSizeConstraints(ctx, 560, 420, 1280, 1100) end

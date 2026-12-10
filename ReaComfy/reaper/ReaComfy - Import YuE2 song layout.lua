@@ -92,38 +92,43 @@ local function decode_json(text)
   return value()
 end
 
-local candidates = {}
-local project_dir = reaper.GetProjectPathEx(0, "")
-if project_dir and project_dir ~= "" then candidates[#candidates + 1] = project_dir .. "/REAPER_AI_CACHE" end
-if root then candidates[#candidates + 1] = root .. "/runtime" end
-local profile = os.getenv("USERPROFILE") or os.getenv("HOME")
-if profile then candidates[#candidates + 1] = profile .. "/REAPER_AI_CACHE" end
-local pointer = profile and io.open(profile .. "/REAPER_AI_CACHE/current_project.txt", "r")
-if pointer then
-  local pointed = (pointer:read("*a") or ""):gsub("%s+$", "")
-  pointer:close()
-  if pointed ~= "" then candidates[#candidates + 1] = pointed end
+if not root and reaper.GetResourcePath then
+  local scripts_root = reaper.GetResourcePath() .. "/Scripts/ReaComfy"
+  if reaper.file_exists(scripts_root .. "/reaper/ReaComfy Cache.lua") then root = scripts_root end
 end
--- ComfyUI writes the layout where the last REAPER send pointed it (possibly
--- another project's cache) and a copy in the home cache, so an older layout
--- can sit in this project's cache: take the newest one written.
-local content, manifest_path, newest = nil, nil, -1
-for _, cache in ipairs(candidates) do
-  local path = cache .. "/reacomfy_song_layout.json"
-  local file = io.open(path, "rb")
-  if file then
-    local text = file:read("*a"); file:close()
-    local created = tonumber((text or ""):match('"created"%s*:%s*([%d%.eE%+]+)')) or 0
-    if text and text ~= "" and created > newest then content, manifest_path, newest = text, path, created end
-  end
-end
+if not root then log("Could not locate the ReaComfy folder."); return end
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua")
+-- Importing here means this is the project being worked on: ComfyUI's next
+-- results go to its cache. ComfyUI may have written the layout into another
+-- project's cache (the one that was active then) and a copy into the home
+-- cache: take the newest one written, and copy its files into this project.
+cache.point_here()
+local content, manifest_path, newest = cache.newest("reacomfy_song_layout.json", root)
 if not content then
   log("No song layout found. In ComfyUI run the 'REAPER Song Layout (YuE2 song -> REAPER)' node first.")
   return
 end
+-- A newer YuE2 score without a newer layout means the last song was made
+-- without the Song Layout node: importing would bring back an older song.
+do
+  local _, score_path, score_made = cache.newest("reacomfy_score.json", root)
+  if score_made and newest > 0 and score_made > newest + 60 then
+    local answer = reaper.ShowMessageBox(
+      "The newest song layout was made " .. cache.when(newest) .. ", but ComfyUI made a newer YuE2 score at " .. cache.when(score_made) .. ".\n\n"
+      .. "That run had no 'REAPER Song Layout' node, so this layout is an older song.\n\n"
+      .. "Yes: import the older layout anyway.\n"
+      .. "No: stop. Add the REAPER Song Layout node to the workflow (or run the 'YuE2 song to REAPER' workflow on the new song) and import again. "
+      .. "Import score and Import audio bring the new song's parts on their own.",
+      "ReaComfy - Import YuE2 song layout", 4)
+    if answer ~= 6 then
+      log("Song layout not imported: the newest layout (" .. cache.when(newest) .. ") is older than the newest score (" .. tostring(score_path) .. ", " .. cache.when(score_made) .. ").")
+      return
+    end
+  end
+end
 local ok, layout = pcall(decode_json, content)
 if not ok or type(layout) ~= "table" then log("Could not read " .. manifest_path .. ": " .. tostring(layout)); return end
-log("Importing " .. manifest_path .. " (made " .. (newest > 0 and os.date("%Y-%m-%d %H:%M", math.floor(newest)) or "time not recorded") .. ")")
+log("Importing " .. manifest_path .. " (made " .. cache.when(newest) .. ")")
 
 local LYRICS = reaper.GetExtState("REAPER_AI", "yue2_lyrics_track"); if LYRICS == "" then LYRICS = "Lyrics" end
 local CHORDS = reaper.GetExtState("REAPER_AI", "yue2_chords_track"); if CHORDS == "" then CHORDS = "Chords" end
@@ -254,6 +259,7 @@ end
 local song_track = track_named(SONG)
 local audio_path = layout.audio_path
 if audio_path and audio_path ~= "" and reaper.file_exists(audio_path) then
+  audio_path = cache.adopt(audio_path, log)
   local source = reaper.PCM_Source_CreateFromFile(audio_path)
   if source then
     local item = reaper.AddMediaItemToTrack(song_track)
@@ -396,6 +402,7 @@ local stem_count = 0
 for _, entry in ipairs({{stems.vocals, VOCAL_STEM}, {stems.backing, BACKING_STEM}}) do
   local path, name = entry[1], entry[2]
   if path and path ~= "" and reaper.file_exists(path) then
+    path = cache.adopt(path, log)
     local source = reaper.PCM_Source_CreateFromFile(path)
     if source then
       local track = track_named(name)
