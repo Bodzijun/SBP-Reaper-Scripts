@@ -2,6 +2,21 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.12] - 2026-12-10
+
+### Changed
+
+- ComfyUI follows the active project (issue #17). ComfyUI's REAPER nodes write into the folder named in `~/REAPER_AI_CACHE/current_project.txt`, which until now only a send from REAPER changed: a song made in ComfyUI after opening another project still went to the previous project's cache. The launcher now keeps that folder on the project tab you are in while it is open (the home cache while the project is not saved), and every send and import switches it too. The console says when it switches. New shared module `reaper/ReaComfy Cache.lua`.
+- Imports copy a result that was made in another project's cache into this project's cache before placing it, so the project does not depend on another project's files.
+- Settings > Cache shows one folder, this project's cache, with buttons to open it and the home cache.
+
+### Fixed
+
+- Import song layout brought back an older song when the last YuE2 run had a Score Output but no Song Layout node. It now asks first and says which run is newer.
+- Import ComfyUI result took the first `comfy_to_reaper.json` found (this project's cache first) instead of the newest; it now takes the newest from every cache, including caches ComfyUI wrote to before a switch, and the cached-result list shows those too with the folder of each.
+- Among results with the same time, this project's cache wins over the home-cache copy, so the console no longer names the home cache for a result that is also in the project.
+- Clear ReaComfy cache kept deleting result files that items of the open project still played; those are kept now, and the pointer to ComfyUI's folder is no longer removed.
+
 ## [0.5.11] - 2026-12-09
 
 ### Added

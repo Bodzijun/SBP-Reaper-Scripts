@@ -69,7 +69,13 @@ The launcher's **YuE2 / Music** tab contains the **YUE2 SOURCES** block. Select 
 
 The user config is machine-specific and must not be committed to a public release.
 
-The launcher's **Settings** tab includes **Clear ReaComfy cache**. It removes only bridge manifests, temporary MIDI/text files, and ReaComfy-generated result files from the project cache, runtime cache, and user fallback cache. It does not touch source audio, projects, workflows, or ComfyUI models.
+### Where results go (cache)
+
+ComfyUI's REAPER nodes write their results into the `REAPER_AI_CACHE` folder of the project that is active in REAPER (next to the `.rpp`, in its media folder). While the launcher is open, it follows the project tab you are in, so a song made in ComfyUI lands in the project you are looking at; any ReaComfy send or import also switches it. Until a project is saved, results go to the home cache (`~/REAPER_AI_CACHE`, on Windows `C:\Users\<you>\REAPER_AI_CACHE`).
+
+Every import takes the newest result of its kind from this project's cache, the home cache and the caches ComfyUI wrote to before, and the console names the file and when it was made. A file that was made in another project's cache is copied into this project's cache first, so the project keeps its own media. **Settings > Cache** shows the folder and opens it.
+
+The launcher's **Settings** tab includes **Clear ReaComfy cache**. It removes ReaComfy manifests and result files from this project's cache, the runtime cache and the home cache. Files that items in the open project play are kept, and other projects' caches are not touched. It does not touch source audio, projects, workflows, or ComfyUI models.
 
 For repeated iterations from one REAPER source, enable **Choose cached result when importing** in the **Settings** tab. The Import button then shows a ReaImGui checkbox table of dated cached `comfy_to_reaper_*.wav`/audio files. Select one iteration or several files for a stem set, then press **Import selected**. This lets you import only the desired iteration instead of all outputs accumulated by the same ComfyUI workflow run.
 

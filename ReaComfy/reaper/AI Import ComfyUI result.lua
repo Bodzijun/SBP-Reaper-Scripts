@@ -71,28 +71,11 @@ local function choose_cached_outputs(caches)
   return outputs
 end
 
-local project_dir = reaper.GetProjectPathEx(0, "")
-local candidates = {}
-if project_dir and project_dir ~= "" then candidates[#candidates + 1] = project_dir .. "/REAPER_AI_CACHE" end
-local user_profile = os.getenv("USERPROFILE") or os.getenv("HOME")
--- ComfyUI writes results to the cache named in current_project.txt (the project
--- that last sent material), which is not the open tab's cache when another
--- project or an unsaved one is active.
-if user_profile then
-  local pointer = io.open(user_profile .. "/REAPER_AI_CACHE/current_project.txt", "r")
-  if pointer then
-    local target = (pointer:read("*a") or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    pointer:close()
-    local known = false
-    for _, cache in ipairs(candidates) do
-      if cache:gsub("\\", "/"):lower() == target:gsub("\\", "/"):lower() then known = true end
-    end
-    if target ~= "" and not known then candidates[#candidates + 1] = target end
-  end
-end
-candidates[#candidates + 1] = root .. "/runtime"
-if user_profile then candidates[#candidates + 1] = user_profile .. "/REAPER_AI_CACHE" end
-
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua")
+-- Importing here means this is the project being worked on: ComfyUI's next
+-- results go to its cache. Results already made elsewhere are found below.
+cache.point_here()
+local candidates = cache.folders(root)
 local content
 local content_kind
 local bridge_cache = candidates[1]
@@ -106,12 +89,16 @@ if bridge_cache then
     end
   end
 end
-if not content then
-  for _, cache in ipairs(candidates) do
-    local file = io.open(cache .. "/comfy_to_reaper.json", "r")
-    if file then content = file:read("*a"); file:close(); break end
+do
+  -- The newest "Back to REAPER" result from every cache, not the first found:
+  -- an older manifest can sit in this project's cache. A launcher job's
+  -- result (latest_result.json) is used unless a node result is newer.
+  local node_content, manifest_path, made = cache.newest("comfy_to_reaper.json", root)
+  local bridge_made = content and tonumber(content:match('"updated_at"%s*:%s*([%d%.eE%+]+)')) or 0
+  if node_content and (not content or made > bridge_made) then
+    content, content_kind = node_content, "node"
+    log("Result manifest: " .. manifest_path .. " (made " .. cache.when(made) .. ")")
   end
-  content_kind = "node"
 end
 local manual_selection = reaper.GetExtState("REAPER_AI", "select_result_pref") == "1"
 
@@ -201,6 +188,7 @@ if #outputs > 1 then
 end
 for _, output in ipairs(outputs) do
   if not reaper.file_exists(output.path) then log("ComfyUI result file was not found: " .. output.path); return end
+  output.path = cache.adopt(output.path, log)
 end
 
 local destination_mode = reaper.GetExtState("REAPER_AI", "destination_mode_pref")
@@ -213,8 +201,8 @@ local return_position_mode = reaper.GetExtState("REAPER_AI", "return_position_pr
 if return_position_mode ~= "source" then return_position_mode = "cursor" end
 local source_position = content and tonumber(content:match('"position"%s*:%s*([%+%-]?[%d%.]+)')) or nil
 if return_position_mode == "source" and not source_position then
-  for _, cache in ipairs(candidates) do
-    local file = io.open(cache .. "/comfy_to_reaper.json", "r")
+  for _, folder in ipairs(candidates) do
+    local file = io.open(folder .. "/comfy_to_reaper.json", "r")
     if file then
       local candidate = file:read("*a")
       file:close()
