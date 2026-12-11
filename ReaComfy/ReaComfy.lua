@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.12
+-- @version 0.5.13
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -56,6 +56,8 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.13 (2026-12-11)
+--   # Cross-project cache imports preserve existing media when filenames collide, and reuse only byte-identical files.
 --   v0.5.12 (2026-12-10)
 --   + ComfyUI follows the active project: while the launcher is open (and on any ReaComfy send or import) ComfyUI's results go to the cache of the project tab you are in, or the home cache while it is not saved (issue #17).
 --   + An import copies a result made in another project's cache into this project's cache, so the project keeps its own files.

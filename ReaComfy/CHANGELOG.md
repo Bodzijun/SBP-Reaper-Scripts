@@ -2,6 +2,12 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.13] - 2026-12-11
+
+### Fixed
+
+- Cross-project cache imports never intentionally replace an existing file with a different result of the same name. They reuse byte-identical files and give different results a numbered filename.
+
 ## [0.5.12] - 2026-12-10
 
 ### Changed

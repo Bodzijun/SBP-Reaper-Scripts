@@ -154,33 +154,51 @@ function M.describe(path)
   return folder
 end
 
-local function copy_file(from, to)
+local COPY_CHUNK = 1024 * 1024
+
+local function files_match(from, to)
+  local a = io.open(from, "rb")
+  if not a then return false end
+  local b = io.open(to, "rb")
+  if not b then a:close(); return false end
+
+  local size = a:seek("end")
+  local equal = size ~= nil and size == b:seek("end")
+    and a:seek("set", 0) ~= nil and b:seek("set", 0) ~= nil
+  while equal do
+    local x, xerr = a:read(COPY_CHUNK)
+    local y, yerr = b:read(COPY_CHUNK)
+    if xerr or yerr or x ~= y then equal = false; break end
+    if x == nil then break end
+  end
+  a:close()
+  b:close()
+  return equal
+end
+
+local function copy_to_new_file(from, to, folder)
   local input = io.open(from, "rb")
   if not input then return false end
-  local output = io.open(to, "wb")
+  -- Stage in the destination folder so a partial write never becomes media.
+  local temp = folder .. "/.reacomfy-copy-" .. reaper.genGuid():gsub("[{}]", "") .. ".tmp"
+  local output = io.open(temp, "wb")
   if not output then input:close(); return false end
+  local ok = true
   while true do
-    local chunk = input:read(1048576)
-    if not chunk then break end
-    output:write(chunk)
+    local chunk, err = input:read(COPY_CHUNK)
+    if not chunk then ok = not err; break end
+    if not output:write(chunk) then ok = false; break end
   end
   input:close()
-  output:close()
-  return true
+  local closed = output:close()
+  if ok and closed and not reaper.file_exists(to) and os.rename(temp, to) then return true end
+  os.remove(temp)
+  return false
 end
 
-local function size_of(path)
-  local file = io.open(path, "rb")
-  if not file then return nil end
-  local size = file:seek("end")
-  file:close()
-  return size
-end
-
--- A result that ComfyUI wrote outside this project's cache (another project's
--- cache or the home cache) is copied into this project's cache before it goes
--- on the timeline, so the project does not depend on another project's files.
--- Returns the path to use. Unsaved project or a failed copy: the original path.
+-- A result that ComfyUI wrote outside this project's cache is copied here
+-- before import. Existing media is reused only when its bytes are identical.
+-- Unsaved project or a failed copy: use the original path.
 function M.adopt(path, log)
   if not path or path == "" then return path end
   local here = M.project()
@@ -189,10 +207,20 @@ function M.adopt(path, log)
   if not folder or M.same(folder, here) then return path end
   if not reaper.file_exists(path) then return path end
   reaper.RecursiveCreateDirectory(here, 0)
-  local copy = here .. "/" .. name
-  if reaper.file_exists(copy) and size_of(copy) == size_of(path) then return copy end
-  if copy_file(path, copy) then
-    if log then log("Copied " .. name .. " from " .. M.describe(path) .. " into this project's cache.") end
+
+  local stem, ext = name:match("^(.+)(%.[^.]+)$")
+  stem, ext = stem or name, ext or ""
+  local dest_name, index = name, 0
+  local copy = here .. "/" .. dest_name
+  while reaper.file_exists(copy) do
+    if files_match(path, copy) then return copy end
+    index = index + 1
+    dest_name = stem .. " (import " .. index .. ")" .. ext
+    copy = here .. "/" .. dest_name
+  end
+  if copy_to_new_file(path, copy, here) then
+    if log then log("Copied " .. name .. " from " .. M.describe(path)
+      .. " into this project's cache as " .. dest_name .. ".") end
     return copy
   end
   return path
