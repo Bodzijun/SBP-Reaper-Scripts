@@ -37,9 +37,7 @@ local function number_value(content, key)
   if not content then return nil end
   return tonumber(content:match('"' .. key .. '":%s*([%+%-]?[%d%.]+)'))
 end
-local project_dir = reaper.GetProjectPathEx(0, "")
-local cache = project_dir ~= "" and project_dir .. "/REAPER_AI_CACHE" or root .. "/runtime"
-reaper.RecursiveCreateDirectory(cache, 0)
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root)
 local manifest_path = cache .. "/reaper_to_comfy.json"
 local function run_action(name)
   local ok, error_message = pcall(dofile, root .. "/reaper/" .. name)
@@ -92,11 +90,4 @@ local file = io.open(manifest_path, "w")
 if not file then log("Cannot write YuE2 source manifest: " .. cache); return end
 file:write('{"source":"yue2_sources","job_id":"' .. job_id .. '",' .. table.concat(fields, ",") .. '}')
 file:close()
-local user_root = os.getenv("USERPROFILE") or os.getenv("HOME")
-if user_root then
-  local fallback = user_root .. "/REAPER_AI_CACHE"
-  reaper.RecursiveCreateDirectory(fallback, 0)
-  local pointer = io.open(fallback .. "/current_project.txt", "w")
-  if pointer and project_dir ~= "" then pointer:write(cache); pointer:close() end
-end
 log("YuE2 source manifest is ready: " .. manifest_path)

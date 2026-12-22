@@ -14,27 +14,6 @@ local function json_escape(value)
   return tostring(value):gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\r", "\\r"):gsub("\n", "\\n")
 end
 
-local function cache_path()
-  local project_dir = reaper.GetProjectPathEx(0, "")
-  if project_dir and project_dir ~= "" then
-    local cache = project_dir .. "/REAPER_AI_CACHE"
-    reaper.RecursiveCreateDirectory(cache, 0)
-    return cache
-  end
-  local cache = root .. "/runtime"
-  reaper.RecursiveCreateDirectory(cache, 0)
-  return cache
-end
-
-local function publish_cache_pointer(cache)
-  local user_root = os.getenv("USERPROFILE") or os.getenv("HOME")
-  if not user_root then return end
-  local bridge_cache = user_root .. "/REAPER_AI_CACHE"
-  reaper.RecursiveCreateDirectory(bridge_cache, 0)
-  local pointer = io.open(bridge_cache .. "/current_project.txt", "w")
-  if pointer then pointer:write(cache); pointer:close() end
-end
-
 local function section_tag(name)
   local lower = tostring(name or ""):lower()
   if lower:match("intro") then return "Intro" end
@@ -132,8 +111,7 @@ for region_index, region in ipairs(regions) do
 end
 
 local text = table.concat(sections, "\n"):gsub("\n+$", "")
-local cache = cache_path()
-publish_cache_pointer(cache)
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root)
 os.remove(cache .. "/comfy_to_reaper.json")
 local job_id = tostring(os.time()) .. "_" .. tostring(math.floor(os.clock() * 1000) % 1000)
 local manifest = io.open(cache .. "/reaper_to_comfy.json", "w")

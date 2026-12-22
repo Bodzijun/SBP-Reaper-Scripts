@@ -6,9 +6,7 @@ local script_path = ({reaper.get_action_context()})[2]
 local root = debug.getinfo(1, "S").source:sub(2):match("^(.*)[\\/]reaper[\\/][^\\/]+$") or (script_path or ""):match("^(.*)[\\/]reaper[\\/][^\\/]+$")
 local function log(message) reaper.ShowConsoleMsg("REAPER AI: " .. tostring(message) .. "\n") end
 local function escape(value) return tostring(value or ""):gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\r", "\\r"):gsub("\n", "\\n") end
-local project_dir = reaper.GetProjectPathEx(0, "")
-local cache = project_dir ~= "" and project_dir .. "/REAPER_AI_CACHE" or root .. "/runtime"
-reaper.RecursiveCreateDirectory(cache, 0)
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root)
 local chords_track_name = reaper.GetExtState("REAPER_AI", "yue2_chords_track")
 if chords_track_name == "" then chords_track_name = "Chords" end
 local function normalized_name(value) return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower() end
