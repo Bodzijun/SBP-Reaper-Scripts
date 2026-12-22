@@ -18,36 +18,10 @@ local function basename(path)
   return (path:gsub("^.*[\\/]", ""))
 end
 
-local function collect_cached_audio(caches)
-  local found, seen = {}, {}
-  local extensions = {wav = true, flac = true, mp3 = true, ogg = true, m4a = true}
-  for _, cache in ipairs(caches) do
-    local index = 0
-    while true do
-      local filename = reaper.EnumerateFiles(cache, index)
-      if not filename then break end
-      local lower = filename:lower()
-      local ext = lower:match("%.([%w]+)$")
-      if ext and extensions[ext] and lower:match("comfy_to_reaper[_%-]") then
-        local path = cache .. "/" .. filename
-        if not seen[path:lower()] and reaper.file_exists(path) then
-          seen[path:lower()] = true
-          found[#found + 1] = {path = path, label = filename}
-        end
-      end
-      index = index + 1
-    end
-  end
-  table.sort(found, function(a, b) return a.label:lower() > b.label:lower() end)
-  return found
-end
+local results = dofile(root .. "/reaper/ReaComfy Results.lua")
 
-local function choose_cached_outputs(caches)
-  local files = collect_cached_audio(caches)
-  if #files == 0 then
-    log("No cached ComfyUI audio files were found for manual selection.")
-    return nil
-  end
+-- Without ReaImGui: a numbered list and a number prompt.
+local function choose_cached_outputs_text(files)
   local lines = {"Choose cached ComfyUI result file(s):", ""}
   local limit = math.min(#files, 30)
   for i = 1, limit do
@@ -65,7 +39,7 @@ local function choose_cached_outputs(caches)
     local index = tonumber(token:match("^%s*(%d+)%s*$"))
     if index and index >= 1 and index <= limit and not used[index] then
       used[index] = true
-      outputs[#outputs + 1] = files[index]
+      outputs[#outputs + 1] = {path = files[index].path, label = files[index].filename}
     end
   end
   return outputs
@@ -78,9 +52,13 @@ cache.point_here()
 local candidates = cache.folders(root)
 local content
 local content_kind
-local bridge_cache = cache.here(root)
-if bridge_cache then
-  local file = io.open(bridge_cache .. "/latest_result.json", "r")
+-- The launcher sets this when one of its jobs has just finished: import that
+-- job's result, without the picker and without a newer node manifest.
+local fresh_job_status = reaper.GetExtState("REAPER_AI", "import_job_status")
+reaper.SetExtState("REAPER_AI", "import_job_status", "", false)
+local bridge_status = fresh_job_status ~= "" and fresh_job_status or (cache.here(root) .. "/latest_result.json")
+if bridge_status then
+  local file = io.open(bridge_status, "r")
   if file then
     local candidate = file:read("*a"); file:close()
     if candidate and candidate:find('"status"%s*:%s*"complete"') and candidate:find('"outputs"%s*:') then
@@ -89,7 +67,7 @@ if bridge_cache then
     end
   end
 end
-do
+if not (fresh_job_status ~= "" and content) then
   -- The newest "Back to REAPER" result from every cache, not the first found:
   -- an older manifest can sit in this project's cache. A launcher job's
   -- result (latest_result.json) is used unless a node result is newer.
@@ -100,7 +78,7 @@ do
     log("Result manifest: " .. manifest_path .. " (made " .. cache.when(made) .. ")")
   end
 end
-local manual_selection = reaper.GetExtState("REAPER_AI", "select_result_pref") == "1"
+local manual_selection = fresh_job_status == "" and reaper.GetExtState("REAPER_AI", "select_result_pref") == "1"
 
 if not content and not manual_selection then
   log("ComfyUI result manifest was not found. Checked project cache, bridge runtime and user cache."); return
@@ -139,7 +117,21 @@ if launcher_selection ~= "" then
   if #outputs > 0 then log("Using ReaImGui cached-result selection: " .. tostring(#outputs) .. " file(s).") end
 end
 if #outputs == 0 and manual_selection then
-  local selected_outputs = choose_cached_outputs(candidates)
+  local files = results.list(candidates, cache.describe)
+  if #files == 0 then
+    log("No cached ComfyUI audio results were found in: " .. table.concat(candidates, "; "))
+    return
+  end
+  if reaper.ImGui_CreateContext then
+    -- Same picker as the launcher's; this script runs again with the choice.
+    local this_script = debug.getinfo(1, "S").source:sub(2)
+    results.run_window(files, function(paths)
+      reaper.SetExtState("REAPER_AI", "import_selection", table.concat(paths, "\n"), false)
+      dofile(this_script)
+    end)
+    return
+  end
+  local selected_outputs = choose_cached_outputs_text(files)
   if selected_outputs and #selected_outputs == 0 then
     log("Cached result import cancelled or no valid result number was selected.")
     return

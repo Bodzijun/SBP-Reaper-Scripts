@@ -26,6 +26,7 @@ local yue2_sources_action = root .. "/reaper/ReaComfy - Prepare YuE2 sources.lua
 
 local EXT = "REAPER_AI"
 local cache = dofile(root .. "/reaper/ReaComfy Cache.lua")
+local results = dofile(root .. "/reaper/ReaComfy Results.lua")
 
 local function log(message)
   reaper.ShowConsoleMsg("REAPER AI: " .. message .. "\n")
@@ -171,32 +172,10 @@ local function cached_result_caches()
 end
 
 local function refresh_cached_files()
-  local found, seen = {}, {}
-  local extensions = {wav = true, flac = true, mp3 = true, ogg = true, m4a = true}
-  for _, folder in ipairs(cached_result_caches()) do
-    local where = cache.describe(folder .. "/x")
-    local index = 0
-    while true do
-      local filename = reaper.EnumerateFiles(folder, index)
-      if not filename then break end
-      local lower = filename:lower()
-      local ext = lower:match("%.([%w]+)$")
-      if ext and extensions[ext] and lower:match("comfy_to_reaper[_%-]") then
-        local path = folder .. "/" .. filename
-        if not seen[path:lower()] and reaper.file_exists(path) then
-          seen[path:lower()] = true
-          found[#found + 1] = {path = path, label = filename .. "   (" .. where .. ")"}
-        end
-      end
-      index = index + 1
-    end
-  end
-  table.sort(found, function(a, b) return a.label:lower() > b.label:lower() end)
-  cached_files = found
-  cached_selected = {}
-  -- Results use a sortable timestamp in their filename, so the first row is
-  -- the newest cached result. Preselect it for the usual single-result import.
-  if #cached_files > 0 then cached_selected[1] = true end
+  -- Node results (comfy_to_reaper_*) and launcher jobs (reaper_clean_*),
+  -- newest first by the time in their names; the newest run is preselected.
+  cached_files = results.list(cached_result_caches(), cache.describe)
+  cached_selected = results.default_selection(cached_files)
 end
 
 local function open_cached_picker()
@@ -245,7 +224,14 @@ local function poll_workflow_result()
     set_status("ComfyUI job failed: " .. error_text, "error")
   elseif content:find('"status":%s*"complete"') then
     workflow_waiting = false
-    run_action(import_action, "ComfyUI job finished; result imported.", "Could not import the ComfyUI result")
+    if select_result_on_import then
+      -- The finished job is the newest row and is preselected: one click imports it.
+      open_cached_picker()
+      set_status("ComfyUI job finished. Pick the result(s) to import.", "ok")
+    else
+      reaper.SetExtState(EXT, "import_job_status", workflow_status_path(), false)
+      run_action(import_action, "ComfyUI job finished; result imported.", "Could not import the ComfyUI result")
+    end
   end
 end
 
@@ -473,34 +459,11 @@ local function combo(label, id, current, options)
 end
 
 local function push_postmaster_theme()
-  local colors = {
-    {"WindowBg", 0x1E1E1EFF}, {"ChildBg", 0x1E1E1EFF}, {"PopupBg", 0x202020FF},
-    {"FrameBg", 0x151515FF}, {"FrameBgHovered", 0x333333FF}, {"FrameBgActive", 0x404040FF},
-    {"Text", 0xDEDEDEFF}, {"TextDisabled", 0x7E7E7EFF}, {"Border", 0x3A3A3AFF},
-    {"Button", 0x3A3A3AFF}, {"ButtonHovered", 0x4A4A4AFF}, {"ButtonActive", 0x555555FF},
-    {"Header", 0x292929FF}, {"HeaderHovered", 0x3B3B3BFF}, {"HeaderActive", 0x484848FF},
-    {"CheckMark", 0x2D8C6DFF}, {"SliderGrab", 0x28755FFF}, {"SliderGrabActive", 0x35A482FF},
-    {"TitleBg", 0x181818FF}, {"TitleBgActive", 0x202020FF}, {"Separator", 0x4A4A4AFF},
-    {"ScrollbarGrab", 0x3A3A3AFF}, {"ScrollbarGrabHovered", 0x4A4A4AFF}, {"ResizeGripActive", 0x2D8C6DFF},
-    -- Tab colours; older ReaImGui calls the selected tab "TabActive".
-    {"Tab", 0x262626FF}, {"TabHovered", 0x2E7D69FF},
-    {"TabActive", 0x226757FF}, {"TabSelected", 0x226757FF}, {"TabSelectedOverline", 0x35A482FF},
-  }
-  local count = 0
-  for _, entry in ipairs(colors) do
-    local enum = reaper["ImGui_Col_" .. entry[1]]
-    if enum then reaper.ImGui_PushStyleColor(ctx, enum(), entry[2]); count = count + 1 end
-  end
-  local vars = 0
-  if reaper.ImGui_StyleVar_FrameRounding then reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FrameRounding(), 5); vars = vars + 1 end
-  if reaper.ImGui_StyleVar_WindowPadding then reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding(), 14, 12); vars = vars + 1 end
-  if reaper.ImGui_StyleVar_ItemSpacing then reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ItemSpacing(), 8, 5); vars = vars + 1 end
-  return count, vars
+  return results.push_theme(ctx)
 end
 
 local function pop_postmaster_theme(count, vars)
-  if vars > 0 then reaper.ImGui_PopStyleVar(ctx, vars) end
-  if count > 0 then reaper.ImGui_PopStyleColor(ctx, count) end
+  results.pop_theme(ctx, count, vars)
 end
 
 local function destroy_context()
@@ -615,7 +578,7 @@ local function clear_reacomfy_cache()
   local function is_reacomfy_file(name)
     local lower = tostring(name or ""):lower()
     return lower == "reaper_to_comfy.json" or lower == "comfy_to_reaper.json" or lower == "latest_result.json"
-      or lower:match("^reacomfy_") or lower:match("^comfy_to_reaper_")
+      or lower:match("^reacomfy_") or lower:match("^comfy_to_reaper_") or lower:match("^reaper_clean_")
   end
   for _, directory in ipairs(directories) do
     local names, index = {}, 0
@@ -906,7 +869,7 @@ local function draw_settings_tab()
   draw_cache_info()
 
   group_title("MAINTENANCE")
-  if button("Clear ReaComfy cache", -1, "danger", "Deletes ReaComfy manifests and comfy_to_reaper_* / reacomfy_* results.\nFiles used by items in the open project are kept.") then clear_reacomfy_cache() end
+  if button("Clear ReaComfy cache", -1, "danger", "Deletes ReaComfy manifests and comfy_to_reaper_* / reaper_clean_* / reacomfy_* results.\nFiles used by items in the open project are kept.") then clear_reacomfy_cache() end
   hint("Removes ReaComfy manifests and results from the caches. Files the open project plays are kept.")
 end
 
@@ -934,61 +897,16 @@ local function draw_tabs()
 end
 
 local function draw_cached_picker()
-  if reaper.ImGui_SetNextWindowSize and reaper.ImGui_Cond_FirstUseEver then
-    reaper.ImGui_SetNextWindowSize(ctx, 720, 460, reaper.ImGui_Cond_FirstUseEver())
-  end
-  local picker_visible, picker_open = reaper.ImGui_Begin(ctx, "ReaComfy — Cached results", true)
-  if picker_visible then
-    reaper.ImGui_Text(ctx, "Select one or more cached ComfyUI results to import.")
-    reaper.ImGui_TextDisabled(ctx, "Newest files are listed first; multiple selections are supported for stems.")
-    reaper.ImGui_Separator(ctx)
-    if reaper.ImGui_BeginChild(ctx, "cached_results_list", -1, 300, 1) then
-      if reaper.ImGui_BeginTable then
-        reaper.ImGui_BeginTable(ctx, "cached_results_table", 2, 0)
-        if reaper.ImGui_TableSetupColumn then
-          reaper.ImGui_TableSetupColumn(ctx, "Use")
-          reaper.ImGui_TableSetupColumn(ctx, "Cached result")
-          if reaper.ImGui_TableHeadersRow then reaper.ImGui_TableHeadersRow(ctx) end
-        end
-        for i, file in ipairs(cached_files) do
-          reaper.ImGui_TableNextRow(ctx)
-          reaper.ImGui_TableSetColumnIndex(ctx, 0)
-          local changed, value = reaper.ImGui_Checkbox(ctx, "##cached_" .. tostring(i), cached_selected[i] == true)
-          if changed then cached_selected[i] = value end
-          reaper.ImGui_TableSetColumnIndex(ctx, 1)
-          reaper.ImGui_Text(ctx, file.label)
-        end
-        reaper.ImGui_EndTable(ctx)
-      else
-        for i, file in ipairs(cached_files) do
-          local changed, value = reaper.ImGui_Checkbox(ctx, string.format("%02d  %s##cached_%d", i, file.label, i), cached_selected[i] == true)
-          if changed then cached_selected[i] = value end
-        end
-      end
-      if #cached_files == 0 then
-        reaper.ImGui_TextDisabled(ctx, "No cached audio results found.")
-      end
-      reaper.ImGui_EndChild(ctx)
-    end
-    if button("Select all", 100, "neutral") then
-      for i = 1, #cached_files do cached_selected[i] = true end
-    end
-    reaper.ImGui_SameLine(ctx)
-    if button("Clear", 100, "neutral") then cached_selected = {} end
-    reaper.ImGui_SameLine(ctx)
-    if button("Import selected", 150, "import") then
-      if write_cached_selection() then
-        cached_picker_open = false
-        pending_action = "import"
-      end
-    end
-    reaper.ImGui_SameLine(ctx)
-    if button("Cancel", 100, "neutral") then
+  local state = {files = cached_files, selected = cached_selected}
+  local result = results.draw(ctx, state, function(label, width, role) return button(label, width, role) end)
+  if result == "import" then
+    if write_cached_selection() then
       cached_picker_open = false
+      pending_action = "import"
     end
+  elseif result == "cancel" then
+    cached_picker_open = false
   end
-  if picker_visible then reaper.ImGui_End(ctx) end
-  if not picker_open then cached_picker_open = false end
 end
 
 -- Actions that close the launcher afterwards unless "Keep launcher open" is on.

@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.14
+-- @version 0.5.15
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -37,6 +37,7 @@
 --   reaper/AI Workflow Macros.lua
 --   reaper/ReaComfy Core.lua
 --   reaper/ReaComfy Cache.lua
+--   reaper/ReaComfy Results.lua
 --   reaper/ReaComfy User Config.lua.example
 --   bridge/reaper_comfy_bridge.py
 --   workflows/reacomfy_passthrough_api.json
@@ -56,6 +57,12 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.15 (2026-12-22)
+--   # Text typed in the launcher (ZONOS3 Speech Edit, ZONOS3 TTS, voice clone) no longer turns into letters and digits on Windows.
+--   # The cached-results list now shows launcher jobs (ZONOS3 TTS, voice clone and every other preset run from the launcher), not only results of the "Back to REAPER" node. Rows are sorted by the time the result was made, newest first, and the newest run is preselected.
+--   # After a launcher job finishes with "Choose cached result when importing" on, the launcher's own picker opens with the new result on top instead of a plain message box; the "Import ComfyUI result" action opens the same picker.
+--   + Launcher results end with the preset name (e.g. ..._zonos3_tts.wav) and the list has Made / From / File / Where columns.
+--   # Clear ReaComfy cache also removes old launcher results (reaper_clean_*) that the project does not play.
 --   v0.5.14 (2026-12-22)
 --   # Sending from a project that has never been saved works again.
 --   # Import Score Output restored.
