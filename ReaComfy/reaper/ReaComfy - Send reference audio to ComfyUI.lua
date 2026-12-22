@@ -56,9 +56,7 @@ local take = reaper.GetActiveTake(item)
 if not take or reaper.TakeIsMIDI(take) then log("The selected item is not an audio reference."); return end
 local path = source_path_from_item(item)
 if not path or path == "" then log("Could not resolve the reference audio source."); return end
-local project_dir = reaper.GetProjectPathEx(0, "")
-local cache = project_dir ~= "" and project_dir .. "/REAPER_AI_CACHE" or root .. "/runtime"
-reaper.RecursiveCreateDirectory(cache, 0)
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root)
 local position = reaper.GetMediaItemInfo_Value(item, "D_POSITION")
 local length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH")
 local job_id = tostring(os.time()) .. "_reference_" .. tostring(math.floor(os.clock() * 1000) % 1000)
@@ -76,11 +74,4 @@ if not file then log("Cannot write reference manifest: " .. cache); return end
 local target_field = target_path ~= "" and ('"path":"' .. escape(target_path) .. '",') or ""
 file:write(string.format('{"source":"reference","job_id":"%s",%s"reference_path":"%s","reference_position":%.12f,"reference_length":%.12f}', job_id, target_field, escape(path), position, length))
 file:close()
-local user_root = os.getenv("USERPROFILE") or os.getenv("HOME")
-if user_root then
-  local fallback = user_root .. "/REAPER_AI_CACHE"
-  reaper.RecursiveCreateDirectory(fallback, 0)
-  local pointer = io.open(fallback .. "/current_project.txt", "w")
-  if pointer and project_dir ~= "" then pointer:write(cache); pointer:close() end
-end
 log("Reference audio is ready for the REAPER Reference Input node: " .. path)

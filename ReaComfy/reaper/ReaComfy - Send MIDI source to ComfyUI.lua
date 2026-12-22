@@ -16,27 +16,6 @@ local function json_escape(value)
   return value:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\r", "\\r"):gsub("\n", "\\n")
 end
 
-local function project_cache()
-  local project_path = reaper.GetProjectPath(0)
-  if project_path and project_path ~= "" then
-    local cache = project_path .. "/REAPER_AI_CACHE"
-    reaper.RecursiveCreateDirectory(cache, 0)
-    return cache
-  end
-  local cache = root .. "/runtime"
-  reaper.RecursiveCreateDirectory(cache, 0)
-  return cache
-end
-
-local function publish_cache_pointer(cache)
-  local user_root = os.getenv("USERPROFILE") or os.getenv("HOME")
-  if not user_root then return end
-  local bridge_cache = user_root .. "/REAPER_AI_CACHE"
-  reaper.RecursiveCreateDirectory(bridge_cache, 0)
-  local pointer = io.open(bridge_cache .. "/current_project.txt", "w")
-  if pointer then pointer:write(cache); pointer:close() end
-end
-
 local function be16(value)
   value = math.max(0, math.floor(value or 0))
   return string.char(math.floor(value / 256) % 256, value % 256)
@@ -341,8 +320,7 @@ end
 if midi_path and midi_path ~= "" then
   midi_path = midi_path:gsub('\\\\', '\\')
 end
-local cache = project_cache()
-publish_cache_pointer(cache)
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root)
 os.remove(cache .. "/comfy_to_reaper.json")
 local job_id = tostring(os.time()) .. "_" .. tostring(math.floor(os.clock() * 1000) % 1000)
 local user_root = os.getenv("USERPROFILE") or os.getenv("HOME")

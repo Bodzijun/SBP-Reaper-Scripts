@@ -2,6 +2,13 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.14] - 2026-12-22
+
+### Fixed
+
+- Sending to ComfyUI from a project that has never been saved works again. REAPER names its default recording folder as the path of an unsaved project, so the send scripts wrote the request there while ComfyUI (since 0.5.12) looked in the home cache, and REAPER Input stopped with "REAPER input request not found". Every send script, the launcher's jobs and the import now take the folder from one place, `ReaComfy Cache.lua`: the project's cache, or the home cache until the project is saved.
+- Import Score Output did nothing: in 0.5.12 and 0.5.13 its file held a copy of the cache module instead of the import. Restored.
+
 ## [0.5.13] - 2026-12-11
 
 ### Fixed

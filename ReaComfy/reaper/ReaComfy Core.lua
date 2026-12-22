@@ -143,12 +143,7 @@ local original_preserve_pitch = reaper.GetMediaItemTakeInfo_Value(take, "B_PPITC
 local original_lane = reaper.GetMediaItemInfo_Value(item, "I_FIXEDLANE")
 
 -- Keep job status and outputs together with the current project.
-local project_dir = reaper.GetProjectPathEx(0, "")
-if project_dir and project_dir ~= "" then
-  local project_cache = project_dir .. "/REAPER_AI_CACHE"
-  reaper.RecursiveCreateDirectory(project_cache, 0)
-  status_file = project_cache .. "/latest_result.json"
-end
+status_file = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root) .. "/latest_result.json"
 if node_send_mode then log("Node exchange cache: " .. status_file:gsub("latest_result%.json$", "")) end
 
 local function find_source_file(media_source)
@@ -286,14 +281,6 @@ if node_send_mode then
   local job_id = tostring(os.time()) .. "_" .. tostring(math.floor((reaper.time_precise and reaper.time_precise() or os.clock()) * 1000) % 1000000)
   file:write(string.format('{"job_id":"%s","path":"%s","position":%.12f,"length":%.12f,"item_count":%d}', job_id, json_escape(source_path), original_position, original_length, selected_count))
   file:close()
-  local pointer_dir = os.getenv("USERPROFILE") or os.getenv("HOME")
-  if pointer_dir then
-    local pointer_folder = pointer_dir .. "/REAPER_AI_CACHE"
-    reaper.RecursiveCreateDirectory(pointer_folder, 0)
-    local pointer = io.open(pointer_folder .. "/current_project.txt", "w")
-    local pointer_path = manifest:gsub("[\\/]reaper_to_comfy%.json$", "")
-    if pointer then pointer:write(pointer_path); pointer:close() end
-  end
   log("REAPER Input is ready for ComfyUI: " .. source_path)
   return
 end

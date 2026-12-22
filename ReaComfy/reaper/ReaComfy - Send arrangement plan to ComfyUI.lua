@@ -15,9 +15,7 @@ local function section_tag(name)
   if lower:match("outro") or lower:match("ending") then return "Outro" end
   return tostring(name or "Section"):gsub("[%[%]]", "")
 end
-local project_dir = reaper.GetProjectPathEx(0, "")
-local cache = project_dir ~= "" and project_dir .. "/REAPER_AI_CACHE" or root .. "/runtime"
-reaper.RecursiveCreateDirectory(cache, 0)
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root)
 local folder_name = reaper.GetExtState("REAPER_AI", "arrangement_folder_name")
 if folder_name == "" then folder_name = "Arrangement" end
 local function normalize_name(value)

@@ -98,6 +98,23 @@ function M.point_here()
   return wanted, true
 end
 
+-- The one folder REAPER and ComfyUI exchange files in for the active project:
+-- its cache, or the home cache while it is not saved. REAPER returns its default
+-- recording folder as the "project path" of an unsaved project, so a send script
+-- must not build this from GetProjectPathEx itself: ComfyUI looks in the home
+-- cache then and would not find the request.
+function M.here(root)
+  return M.project() or M.home() or (root and root .. "/runtime")
+end
+
+-- For send scripts: that folder, created, with ComfyUI pointed at it.
+function M.send_folder(root)
+  local folder = M.here(root)
+  reaper.RecursiveCreateDirectory(folder, 0)
+  M.point_here()
+  return folder
+end
+
 -- Every folder a result can be in, without repeats: this project's cache, the
 -- folder ComfyUI writes to, the launcher's runtime folder and the home cache.
 function M.folders(root)

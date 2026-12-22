@@ -78,7 +78,7 @@ cache.point_here()
 local candidates = cache.folders(root)
 local content
 local content_kind
-local bridge_cache = candidates[1]
+local bridge_cache = cache.here(root)
 if bridge_cache then
   local file = io.open(bridge_cache .. "/latest_result.json", "r")
   if file then

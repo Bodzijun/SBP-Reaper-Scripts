@@ -218,11 +218,7 @@ local function write_cached_selection()
 end
 
 local function workflow_status_path()
-  local project_dir = reaper.GetProjectPathEx(0, "")
-  if project_dir and project_dir ~= "" then
-    return project_dir .. "/REAPER_AI_CACHE/latest_result.json"
-  end
-  return root .. "/runtime/latest_result.json"
+  return cache.here(root) .. "/latest_result.json"
 end
 
 -- Runs a sibling script; errors go to the status line instead of stopping the launcher.

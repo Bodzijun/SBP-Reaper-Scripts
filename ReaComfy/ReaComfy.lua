@@ -1,5 +1,5 @@
 -- @description SBP_ReaComfy - REAPER <-> ComfyUI bridge
--- @version 0.5.13
+-- @version 0.5.14
 -- @author SBP & AI
 -- @license MIT
 -- @link Forum thread https://forum.cockos.com/showthread.php?t=311369
@@ -56,6 +56,9 @@
 --   CHANGELOG.md
 --   LICENSE
 -- @changelog
+--   v0.5.14 (2026-12-22)
+--   # Sending from a project that has never been saved works again.
+--   # Import Score Output restored.
 --   v0.5.13 (2026-12-11)
 --   # Cross-project cache imports preserve existing media when filenames collide, and reuse only byte-identical files.
 --   v0.5.12 (2026-12-10)

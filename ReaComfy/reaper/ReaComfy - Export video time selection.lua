@@ -4,6 +4,7 @@
 -- @about Creates a temporary FFmpeg video clip from the REAPER time selection and publishes it to REAPER Video Input.
 
 local r = reaper
+local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[\\/]reaper[\\/][^\\/]+$")
 
 local function log(message)
   r.ShowConsoleMsg("REAPER AI: " .. tostring(message) .. "\n")
@@ -143,9 +144,8 @@ if not playrate or playrate == 0 then playrate = 1 end
 local source_start = source_offset + (clip_start - item_start) * playrate
 local duration = (clip_end - clip_start) * math.abs(playrate)
 
-local project_path = r.GetProjectPath("")
-if project_path == "" then project_path = r.GetResourcePath() .. "/Temp" end
-local cache = project_path .. "/REAPER_AI_CACHE/reacomfy_video_input"
+local exchange = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root)
+local cache = exchange .. "/reacomfy_video_input"
 r.RecursiveCreateDirectory(cache, 0)
 local stamp = os.date("%Y%m%d_%H%M%S")
 local output = cache .. "/reaper_video_" .. stamp .. ".mp4"
@@ -205,7 +205,7 @@ f:write('{"job_id":"', job_id, '","status":"complete","kind":"video","video_path
 f:close()
 
 -- Keep the standard bridge location in sync so REAPER Video Input can find it.
-local shared = project_path .. "/REAPER_AI_CACHE/reaper_to_comfy.json"
+local shared = exchange .. "/reaper_to_comfy.json"
 local sf = io.open(shared, "w")
 if sf then
   sf:write('{"job_id":"', job_id, '","status":"complete","kind":"video","video_path":"', json_escape(output), '"}')

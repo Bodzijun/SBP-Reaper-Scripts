@@ -4,6 +4,7 @@
 -- @about Publishes the full source video path for REAPER Video Input nodes.
 
 local r = reaper
+local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[\\/]reaper[\\/][^\\/]+$")
 local function log(message) r.ShowConsoleMsg("REAPER AI: " .. tostring(message) .. "\n") end
 local function exists(path)
   local f = io.open(path, "rb")
@@ -64,10 +65,7 @@ if not exists(path) then
   return
 end
 
-local project_path = r.GetProjectPath("")
-if project_path == "" then project_path = r.GetResourcePath() .. "/Temp" end
-local cache = project_path .. "/REAPER_AI_CACHE"
-r.RecursiveCreateDirectory(cache, 0)
+local cache = dofile(root .. "/reaper/ReaComfy Cache.lua").send_folder(root)
 local manifest = cache .. "/reaper_to_comfy.json"
 local f = io.open(manifest, "w")
 if not f then log("Could not write video manifest: " .. manifest); return end
