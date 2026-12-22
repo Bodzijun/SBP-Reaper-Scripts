@@ -54,6 +54,14 @@ def resolve_input_path(raw_path: str) -> Path:
     return original
 
 
+def read_args_file(raw_path: str) -> list[str]:
+    """Read (and delete) the job file written by REAPER: UTF-8, one argument per line."""
+    path = resolve_input_path(raw_path)
+    arguments = path.read_text(encoding="utf-8").splitlines()
+    path.unlink(missing_ok=True)
+    return arguments
+
+
 def request_json(url: str, method: str = "GET", payload: dict | None = None) -> dict:
     data = None
     headers = {"Accept": "application/json"}
@@ -253,6 +261,15 @@ def convert_to_wav(source: Path, target_rate: int = 48000) -> Path:
     return destination
 
 
+def workflow_name_slug(workflow_path: Path) -> str:
+    stem = workflow_path.stem
+    if stem.lower().endswith("_api"):
+        stem = stem[:-4]
+    slug = "".join(char if char.isascii() and (char.isalnum() or char in "-_") else "_" for char in stem)
+    slug = "_".join(part for part in slug.split("_") if part)
+    return slug[:40] or "workflow"
+
+
 def run_clean_vocal(args: argparse.Namespace) -> None:
     base_url = args.base_url.rstrip("/")
     input_path = resolve_input_path(args.input)
@@ -262,6 +279,9 @@ def run_clean_vocal(args: argparse.Namespace) -> None:
         raise FileNotFoundError(f"Audio file not found: {input_path}")
 
     job_name = f"reaper_clean_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    # The workflow's name ends the result file name, so REAPER's cached-result
+    # list can say which preset made it (e.g. "..._1_zonos3_tts.wav").
+    workflow_slug = workflow_name_slug(workflow_path)
     write_status(status_path, "uploading", input=str(input_path), job_name=job_name)
     uploaded_name = upload_audio(base_url, input_path)
     workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
@@ -291,7 +311,7 @@ def run_clean_vocal(args: argparse.Namespace) -> None:
             for index, node_id in enumerate(output_node_ids, start=1):
                 info = output_file(entry, node_id)
                 suffix = Path(info["filename"]).suffix or ".flac"
-                destination = status_path.parent / f"{job_name}_{index}{suffix}"
+                destination = status_path.parent / f"{job_name}_{index}_{workflow_slug}{suffix}"
                 download_output(base_url, info, destination)
                 if args.output_format == "wav":
                     destination = convert_to_wav(destination, args.sample_rate)
@@ -346,7 +366,10 @@ def main() -> int:
                        metavar="NODE:INPUT:VALUE",
                        help="Override one numeric or boolean workflow input for this job.")
     clean.set_defaults(func=run_clean_vocal)
-    args = parser.parse_args()
+    arguments = sys.argv[1:]
+    if len(arguments) == 2 and arguments[0] == "--args-file":
+        arguments = read_args_file(arguments[1])
+    args = parser.parse_args(arguments)
     try:
         args.func(args)
         return 0

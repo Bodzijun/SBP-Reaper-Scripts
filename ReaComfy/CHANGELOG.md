@@ -2,6 +2,19 @@
 
 All notable changes to ReaComfy are documented here.
 
+## [0.5.15] - 2026-12-22
+
+### Fixed
+
+- Text typed in the launcher reached the model as a string of letters and digits on Windows (ZONOS3 Speech Edit, ZONOS3 TTS, voice clone). The text travels percent-encoded, and the batch file that starts the bridge took `%D0%` and the like for variables and removed them. Job settings now go to the bridge in a UTF-8 file, so text, long texts and project folders with non-English names arrive unchanged.
+- The cached-results list missed every result of a workflow run from the launcher (ZONOS3 TTS, voice clone, all presets): the bridge names those files `reaper_clean_<date>_<time>_<id>_<n>`, and the list only looked for `comfy_to_reaper_*`. Both are listed now, sorted by the time in the file name (newest first), and every file of the newest run is preselected.
+- When a launcher job finished with **Choose cached result when importing** on, a plain message box with a number prompt opened. The launcher now opens its own picker with the new result on top. The **Import ComfyUI result** action opens the same picker (ReaImGui) when run on its own.
+- Clear ReaComfy cache also removes `reaper_clean_*` results the open project does not play.
+
+### Changed
+
+- Launcher result files end with the preset name (`..._1_zonos3_tts.wav`), shown in the new **From** column. New shared module `reaper/ReaComfy Results.lua`.
+
 ## [0.5.14] - 2026-12-22
 
 ### Fixed

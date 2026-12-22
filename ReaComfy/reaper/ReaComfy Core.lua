@@ -44,7 +44,8 @@ local function launch_background(arguments, title)
     local launcher = io.open(launcher_path, "w")
     if not launcher then return nil, "launcher", 1 end
     launcher:write("@echo off\r\n")
-    launcher:write(table.concat(arguments, " "), "\r\n")
+    -- In a batch file a literal percent sign is written twice.
+    launcher:write((table.concat(arguments, " "):gsub("%%", "%%%%")), "\r\n")
     launcher:write("del \"%~f0\" >nul 2>&1\r\n")
     launcher:close()
     return os.execute('cmd /c start "" /b "' .. launcher_path:gsub("/", "\\") .. '"')
@@ -293,14 +294,25 @@ if python_is_path and not reaper.file_exists(python) then
 end
 
 os.remove(status_file)
-local macro_arguments = ""
+-- Everything about the job goes to the bridge in a UTF-8 file, one argument per
+-- line. A Windows batch file would eat the "%D0%"-like parts of encoded text as
+-- variables, limits a line to 8191 characters and garbles non-ASCII paths.
+local job_arguments = {"--base-url", config.comfy_url, "clean-vocal", "--input", source_path, "--workflow", workflow_path, "--status", status_file, "--output-format", output_format}
 for node, input, value in (workflow_overrides or ""):gmatch("([^|;]+)|([^|;]+)|([^;]+)") do
-  macro_arguments = macro_arguments .. string.format(' --set "%s:%s:%s"', node, input, value)
+  job_arguments[#job_arguments + 1] = "--set"
+  job_arguments[#job_arguments + 1] = node .. ":" .. input .. ":" .. value
 end
-local arguments = {shell_quote(python), shell_quote(bridge), "--base-url", shell_quote(config.comfy_url), "clean-vocal", "--input", shell_quote(source_path), "--workflow", shell_quote(workflow_path), "--status", shell_quote(status_file), "--output-format", output_format}
-for node, input, value in (workflow_overrides or ""):gmatch("([^|;]+)|([^|;]+)|([^;]+)") do
-  arguments[#arguments + 1] = "--set"; arguments[#arguments + 1] = shell_quote(node .. ":" .. input .. ":" .. value)
+reaper.RecursiveCreateDirectory(root .. "/runtime", 0)
+local arguments_path = string.format("%s/runtime/reacomfy_job_%d_%06d.txt", root, os.time(), math.floor(reaper.time_precise() * 1000) % 1000000)
+local arguments_file = io.open(arguments_path, "wb")
+if not arguments_file then
+  if temporary_source_path then os.remove(temporary_source_path) end
+  log("Could not write the job file: " .. arguments_path)
+  return
 end
+arguments_file:write(table.concat(job_arguments, "\n"), "\n")
+arguments_file:close()
+local arguments = {shell_quote(python), shell_quote(bridge), "--args-file", shell_quote(arguments_path)}
 local launch_ok, launch_kind, launch_code = launch_background(arguments, "ReaComfy ComfyUI")
 log("Bridge launch result: " .. tostring(launch_ok) .. " (" .. tostring(launch_kind) .. ", " .. tostring(launch_code) .. ")")
 if not launch_ok then

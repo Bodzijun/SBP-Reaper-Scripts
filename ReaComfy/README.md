@@ -77,7 +77,7 @@ Every import takes the newest result of its kind from this project's cache, the 
 
 The launcher's **Settings** tab includes **Clear ReaComfy cache**. It removes ReaComfy manifests and result files from this project's cache, the runtime cache and the home cache. Files that items in the open project play are kept, and other projects' caches are not touched. It does not touch source audio, projects, workflows, or ComfyUI models.
 
-For repeated iterations from one REAPER source, enable **Choose cached result when importing** in the **Settings** tab. The Import button then shows a ReaImGui checkbox table of dated cached `comfy_to_reaper_*.wav`/audio files. Select one iteration or several files for a stem set, then press **Import selected**. This lets you import only the desired iteration instead of all outputs accumulated by the same ComfyUI workflow run.
+For repeated iterations from one REAPER source, enable **Choose cached result when importing** in the **Settings** tab. The Import button then shows a ReaImGui checkbox table of cached results, newest first: node results (`comfy_to_reaper_*`) and launcher jobs (`reaper_clean_*`, ending with the preset name). The same picker opens when a launcher job finishes and when you run **Import ComfyUI result** on its own. Select one iteration or several files for a stem set, then press **Import selected**. This lets you import only the desired iteration instead of all outputs accumulated by the same ComfyUI workflow run.
 
 ### Arrangement folder input
 
